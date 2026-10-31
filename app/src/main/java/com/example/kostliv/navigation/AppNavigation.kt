@@ -1,31 +1,28 @@
 
 package com.example.kostliv.navigation
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.QrCodeScanner
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.example.kostliv.feature.home.HomeScreen
 
 private val BackgroundColor = Color(0xFFFFF7F5)
 private val RosePink = Color(0xFFE98FA8)
@@ -61,10 +58,13 @@ fun AppNavigation() {
 
     Scaffold(
         containerColor = BackgroundColor,
+        contentWindowInsets = WindowInsets(0.dp),
+
         bottomBar = {
             DynamicBottomBar(
                 currentTab = currentTab,
                 centerAction = centerAction,
+
                 onTabSelected = { tab ->
                     currentTab = tab
 
@@ -76,94 +76,85 @@ fun AppNavigation() {
                         else -> "home"
                     }
                 },
+
                 onCenterAction = {
                     currentScreen = when (currentScreen) {
                         "splitbill" -> "splitbill_scan"
                         "journal" -> "journal_form"
-                        else -> "${currentScreen}_form"
+                        "dompetku" -> "dompetku_form"
+                        "todo" -> "todo_form"
+                        "habit" -> "habit_form"
+                        "reminder" -> "reminder_form"
+                        else -> "home_form"
                     }
                 }
             )
         }
     ) { innerPadding ->
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(BackgroundColor)
-                .padding(innerPadding)
-                .padding(20.dp)
-        ) {
+        if (currentScreen == "home") {
 
-            Text(
-                text = "Dailyfe",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = DarkPlum
-            )
+            HomeScreen(
+                onFeatureClick = { screen ->
+                    currentScreen = screen
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = when (currentScreen) {
-                    "home" -> "Beranda"
-                    "todo" -> "To-do List & Schedule"
-                    "dompetku" -> "DompetKu"
-                    "habit" -> "Habit Tracker"
-                    "reminder" -> "Reminders"
-                    "journal" -> "Journal & Mood"
-                    "splitbill" -> "Split Bill"
-                    "profile" -> "Profil"
-                    else -> "Halaman Form"
-                },
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = DarkPlum
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            if (currentScreen == "home") {
-                Text(
-                    text = "Selamat datang di Dailyfe!",
-                    color = DarkPlum,
-                    fontSize = 16.sp
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                val features = listOf(
-                    "To-do List & Schedule" to "todo",
-                    "DompetKu" to "dompetku",
-                    "Habit Tracker" to "habit",
-                    "Reminders" to "reminder",
-                    "Journal & Mood" to "journal",
-                    "Split Bill" to "splitbill"
-                )
-
-                features.forEach { (name, screen) ->
-                    Button(
-                        onClick = {
-                            currentScreen = screen
-                            currentTab = when (screen) {
-                                "todo" -> "activity"
-                                "dompetku" -> "finance"
-                                else -> "home"
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RosePink
-                        )
-                    ) {
-                        Text(name, color = Color.White)
+                    currentTab = when (screen) {
+                        "todo" -> "activity"
+                        "dompetku" -> "finance"
+                        else -> "home"
                     }
-                }
-            } else {
+                },
+                modifier = Modifier.padding(innerPadding)
+            )
+
+        } else {
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(BackgroundColor)
+                    .padding(innerPadding)
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.Top
+            ) {
+
                 Text(
-                    text = "Halaman $currentScreen masih dalam tahap pengembangan.",
+                    text = "Dailyfe",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkPlum
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = when (currentScreen) {
+                        "todo" -> "To-do List & Schedule"
+                        "dompetku" -> "DompetKu"
+                        "habit" -> "Habit Tracker"
+                        "reminder" -> "Reminders"
+                        "journal" -> "Journal & Mood"
+                        "splitbill" -> "Split Bill"
+                        "profile" -> "Profil"
+                        "splitbill_scan" -> "Scan Struk"
+                        "journal_form" -> "Tulis Jurnal"
+                        "dompetku_form" -> "Tambah Transaksi"
+                        "todo_form" -> "Tambah Kegiatan"
+                        "habit_form" -> "Tambah Kebiasaan"
+                        "reminder_form" -> "Tambah Pengingat"
+                        "home_form" -> "Tambah Aktivitas"
+                        else -> "Halaman Dailyfe"
+                    },
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DarkPlum
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "Halaman ini masih dalam tahap pengembangan.",
+                    fontSize = 14.sp,
                     color = DarkPlum
                 )
 
@@ -178,7 +169,10 @@ fun AppNavigation() {
                         containerColor = RosePink
                     )
                 ) {
-                    Text("Kembali ke Beranda", color = Color.White)
+                    Text(
+                        text = "Kembali ke Beranda",
+                        color = Color.White
+                    )
                 }
             }
         }
