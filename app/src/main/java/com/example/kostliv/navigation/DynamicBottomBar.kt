@@ -1,12 +1,15 @@
-
 package com.example.kostliv.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,16 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -51,25 +55,23 @@ fun DynamicBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 12.dp)
             .padding(bottom = 8.dp)
-            .height(92.dp)
+            .height(76.dp)
     ) {
 
         // CARD NAVBAR
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp)
+                .height(72.dp)
                 .align(Alignment.BottomCenter),
             color = Color.White,
-            shape = RoundedCornerShape(25.dp),
-            shadowElevation = 8.dp
+            shape = RoundedCornerShape(30.dp),
+            shadowElevation = 10.dp
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(70.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
@@ -84,7 +86,7 @@ fun DynamicBottomBar(
 
                 BottomItem(
                     modifier = Modifier.weight(1f),
-                    icon = Icons.Outlined.CalendarMonth,
+                    icon = Icons.Outlined.Checklist,
                     label = "Aktivitas",
                     selected = currentTab == "activity",
                     onClick = { onTabSelected("activity") }
@@ -111,23 +113,21 @@ fun DynamicBottomBar(
             }
         }
 
-        // TOMBOL PLUS FLOATING
-        IconButton(
-            onClick = onCenterAction,
+        // TOMBOL PLUS FLOATING (lebih besar, sejajar bagian atas card)
+        Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 10.dp)
-                .size(50.dp)
-                .background(
-                    color = RosePink,
-                    shape = CircleShape
-                )
+                .size(62.dp)
+                .shadow(elevation = 8.dp, shape = CircleShape)
+                .background(color = RosePink, shape = CircleShape)
+                .clickable(onClick = onCenterAction),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = centerAction.icon,
                 contentDescription = centerAction.label,
                 tint = Color.White,
-                modifier = Modifier.size(27.dp)
+                modifier = Modifier.size(30.dp)
             )
         }
     }
@@ -141,33 +141,34 @@ private fun BottomItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val color = if (selected) RosePink else MutedPink
+
     Column(
         modifier = modifier
-            .height(70.dp),
+            .fillMaxHeight()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.size(44.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) RosePink else MutedPink,
-                modifier = Modifier.size(25.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = color,
+            modifier = Modifier.size(28.dp)
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = label,
-            fontSize = 10.sp,
-            color = if (selected) RosePink else MutedPink,
-            fontWeight = if (selected) {
-                FontWeight.Bold
-            } else {
-                FontWeight.Medium
-            }
+            fontSize = 12.sp,
+            color = color,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
         )
     }
 }
