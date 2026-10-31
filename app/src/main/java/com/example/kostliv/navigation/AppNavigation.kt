@@ -1,4 +1,3 @@
-
 package com.example.kostliv.navigation
 
 import androidx.compose.foundation.background
@@ -19,9 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
+import com.example.kostliv.feature.auth.LoginScreen
+import com.example.kostliv.feature.auth.RegisterScreen
 import com.example.kostliv.feature.home.HomeScreen
 
 private val BackgroundColor = Color(0xFFFFF7F5)
@@ -31,13 +32,11 @@ private val DarkPlum = Color(0xFF493B45)
 @Composable
 fun AppNavigation() {
 
-    var currentScreen by remember {
-        mutableStateOf("home")
-    }
+    // Mulai dari halaman login
+    var currentScreen by remember { mutableStateOf("login") }
+    var currentTab by remember { mutableStateOf("home") }
 
-    var currentTab by remember {
-        mutableStateOf("home")
-    }
+    val isAuthScreen = currentScreen == "login" || currentScreen == "register"
 
     val centerAction = when (currentScreen) {
         "splitbill" -> BottomAction(
@@ -61,40 +60,67 @@ fun AppNavigation() {
         contentWindowInsets = WindowInsets(0.dp),
 
         bottomBar = {
-            DynamicBottomBar(
-                currentTab = currentTab,
-                centerAction = centerAction,
+            // Navbar disembunyikan di login dan register
+            if (!isAuthScreen) {
+                DynamicBottomBar(
+                    currentTab = currentTab,
+                    centerAction = centerAction,
 
-                onTabSelected = { tab ->
-                    currentTab = tab
+                    onTabSelected = { tab ->
+                        currentTab = tab
 
-                    currentScreen = when (tab) {
-                        "home" -> "home"
-                        "activity" -> "todo"
-                        "finance" -> "dompetku"
-                        "profile" -> "profile"
-                        else -> "home"
+                        currentScreen = when (tab) {
+                            "home" -> "home"
+                            "activity" -> "todo"
+                            "finance" -> "dompetku"
+                            "profile" -> "profile"
+                            else -> "home"
+                        }
+                    },
+
+                    onCenterAction = {
+                        currentScreen = when (currentScreen) {
+                            "splitbill" -> "splitbill_scan"
+                            "journal" -> "journal_form"
+                            "dompetku" -> "dompetku_form"
+                            "todo" -> "todo_form"
+                            "habit" -> "habit_form"
+                            "reminder" -> "reminder_form"
+                            else -> "home_form"
+                        }
                     }
-                },
-
-                onCenterAction = {
-                    currentScreen = when (currentScreen) {
-                        "splitbill" -> "splitbill_scan"
-                        "journal" -> "journal_form"
-                        "dompetku" -> "dompetku_form"
-                        "todo" -> "todo_form"
-                        "habit" -> "habit_form"
-                        "reminder" -> "reminder_form"
-                        else -> "home_form"
-                    }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
 
-        if (currentScreen == "home") {
+        when (currentScreen) {
 
-            HomeScreen(
+            "login" -> LoginScreen(
+                onLoginClick = { email, password ->
+                    if (email.isNotBlank() && password.isNotBlank()) {
+                        currentScreen = "home"
+                        currentTab = "home"
+                    }
+                },
+                onRegisterClick = { currentScreen = "register" }
+            )
+
+            "register" -> RegisterScreen(
+                onRegisterClick = { name, email, password ->
+                    if (
+                        name.isNotBlank() &&
+                        email.isNotBlank() &&
+                        password.isNotBlank()
+                    ) {
+                        // Simulasi pendaftaran berhasil
+                        currentScreen = "login"
+                    }
+                },
+                onLoginClick = { currentScreen = "login" }
+            )
+
+            "home" -> HomeScreen(
                 onFeatureClick = { screen ->
                     currentScreen = screen
 
@@ -107,9 +133,7 @@ fun AppNavigation() {
                 modifier = Modifier.padding(innerPadding)
             )
 
-        } else {
-
-            Column(
+            else -> Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(BackgroundColor)
