@@ -1,5 +1,8 @@
 package com.example.kostliv.feature.home
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +47,7 @@ private data class FeatureItem(
 
 @Composable
 fun HomeScreen(
+    profileName: String,
     onFeatureClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -116,14 +120,17 @@ fun HomeScreen(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Halo, Syifa",
+                            text = "Halo, $profileName",
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
 
                         Text(
-                            text = "Minggu, 25 Oktober 2026",
+                            text = SimpleDateFormat(
+                                "EEEE, dd MMMM yyyy",
+                                Locale("id", "ID")
+                            ).format(Date()),
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 12.sp
                         )

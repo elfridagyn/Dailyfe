@@ -1,5 +1,7 @@
 package com.example.kostliv.navigation
 
+import android.net.Uri
+import com.example.kostliv.feature.profile.EditProfileScreen
 import androidx.compose.foundation.layout.Box
 import com.example.kostliv.feature.profile.ProfileScreen
 import androidx.compose.foundation.background
@@ -36,6 +38,19 @@ fun AppNavigation() {
 
     // Mulai dari halaman login
     var currentScreen by remember { mutableStateOf("login") }
+    var profileName by remember {
+        mutableStateOf("Elfrida Gyon Widad")
+    }
+    var profileEmail by remember {
+        mutableStateOf("elfrida@email.com")
+    }
+    var profilePhone by remember {
+        mutableStateOf("08xxxxxxxxxx")
+    }
+    var profileImageUri by remember {
+        mutableStateOf<Uri?>(null)
+    }
+
     var currentTab by remember { mutableStateOf("home") }
 
     val isAuthScreen = currentScreen == "login" || currentScreen == "register"
@@ -123,6 +138,7 @@ fun AppNavigation() {
             )
 
             "home" -> HomeScreen(
+                profileName = profileName,
                 onFeatureClick = { screen ->
                     currentScreen = screen
 
@@ -141,6 +157,9 @@ fun AppNavigation() {
                         .padding(innerPadding)
                 ) {
                     ProfileScreen(
+                        profileName = profileName,
+                        profileEmail = profileEmail,
+                        profileImageUri = profileImageUri,
                         onEditProfile = {
                             currentScreen = "edit_profile"
                         },
@@ -151,6 +170,33 @@ fun AppNavigation() {
                     )
                 }
             }
+            "edit_profile" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    EditProfileScreen(
+                        initialName = profileName,
+                        initialEmail = profileEmail,
+                        initialPhone = profilePhone,
+                        profileImageUri = profileImageUri,
+                        onBack = {
+                            currentScreen = "profile"
+                        },
+                        onSave = { name, email, phone ->
+                            profileName = name
+                            profileEmail = email
+                            profilePhone = phone
+                            currentScreen = "profile"
+                        },
+                        onPhotoSelected = { uri ->
+                            profileImageUri = uri
+                        }
+                    )
+                }
+            }
+
             else -> Column(
                 modifier = Modifier
                     .fillMaxSize()

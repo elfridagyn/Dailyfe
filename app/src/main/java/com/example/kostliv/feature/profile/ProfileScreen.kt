@@ -1,5 +1,8 @@
 package com.example.kostliv.feature.profile
 
+import android.net.Uri
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +62,9 @@ private val DividerColor = MutedPink.copy(alpha = 0.2f)
 
 @Composable
 fun ProfileScreen(
+    profileName: String,
+    profileEmail: String,
+    profileImageUri: Uri?,
     onEditProfile: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
@@ -113,32 +119,39 @@ fun ProfileScreen(
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .background(
-                                Color.White.copy(alpha = 0.25f),
-                                CircleShape
-                            ),
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AccountCircle,
-                            contentDescription = "Foto profil",
-                            tint = Color.White,
-                            modifier = Modifier.size(44.dp)
-                        )
+                        if (profileImageUri != null) {
+                            AsyncImage(
+                                model = profileImageUri,
+                                contentDescription = "Foto profil",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.AccountCircle,
+                                contentDescription = "Foto profil",
+                                tint = Color.White,
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(14.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Nama Pengguna",
+                            text = profileName,
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp
                         )
 
                         Text(
-                            text = "pengguna@email.com",
+                            text = profileEmail,
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 12.sp
                         )

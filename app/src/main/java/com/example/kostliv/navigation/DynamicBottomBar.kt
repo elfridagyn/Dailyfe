@@ -98,7 +98,7 @@ fun DynamicBottomBar(
                 BottomItem(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.AccountBalanceWallet,
-                    label = "Keuangan",
+                    label = "DompetKu",
                     selected = currentTab == "finance",
                     onClick = { onTabSelected("finance") }
                 )
