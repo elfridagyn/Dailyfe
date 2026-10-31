@@ -1,5 +1,7 @@
 package com.example.kostliv.navigation
 
+import androidx.compose.foundation.layout.Box
+import com.example.kostliv.feature.profile.ProfileScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -132,7 +134,23 @@ fun AppNavigation() {
                 },
                 modifier = Modifier.padding(innerPadding)
             )
-
+            "profile" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    ProfileScreen(
+                        onEditProfile = {
+                            currentScreen = "edit_profile"
+                        },
+                        onLogout = {
+                            currentScreen = "login"
+                            currentTab = "home"
+                        }
+                    )
+                }
+            }
             else -> Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -160,6 +178,7 @@ fun AppNavigation() {
                         "journal" -> "Journal & Mood"
                         "splitbill" -> "Split Bill"
                         "profile" -> "Profil"
+                        "edit_profile" -> "Edit Profil"
                         "splitbill_scan" -> "Scan Struk"
                         "journal_form" -> "Tulis Jurnal"
                         "dompetku_form" -> "Tambah Transaksi"
