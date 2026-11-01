@@ -1,6 +1,8 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
+import com.example.kostliv.feature.habit.HabitOverviewScreen
+import com.example.kostliv.feature.habit.HabitViewModel
 import com.example.kostliv.feature.profile.EditProfileScreen
 import androidx.compose.foundation.layout.Box
 import com.example.kostliv.feature.profile.ProfileScreen
@@ -52,6 +54,7 @@ fun AppNavigation() {
     }
 
     var currentTab by remember { mutableStateOf("home") }
+    val habitViewModel = remember { HabitViewModel() }
 
     val isAuthScreen = currentScreen == "login" || currentScreen == "register"
 
@@ -150,6 +153,17 @@ fun AppNavigation() {
                 },
                 modifier = Modifier.padding(innerPadding)
             )
+            "habit" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    HabitOverviewScreen(
+                        viewModel = habitViewModel
+                    )
+                }
+            }
             "profile" -> {
                 Box(
                     modifier = Modifier
