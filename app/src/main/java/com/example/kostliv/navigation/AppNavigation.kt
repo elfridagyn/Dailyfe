@@ -1,6 +1,8 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import com.example.kostliv.feature.todo.TodoScheduleScreen
 import java.util.Calendar
 import androidx.activity.compose.BackHandler
 import com.example.kostliv.feature.splitbill.CalculateManualScreen
@@ -301,6 +303,7 @@ fun AppNavigation() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color(0xFFFFF7F5))
                 .padding(innerPadding)
         ) {
 
@@ -794,7 +797,10 @@ fun AppNavigation() {
                     )
                 }
 
-
+                // TODO SCHEDULE
+                "todo" -> {
+                    TodoScheduleScreen()
+                }
 
                 // PROFILE
                 "profile" -> {
