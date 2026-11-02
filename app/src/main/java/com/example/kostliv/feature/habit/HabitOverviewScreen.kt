@@ -17,16 +17,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -45,7 +40,7 @@ val MutedPink = Color(0xFFB99DA5)
 
 @Composable
 fun HabitOverviewScreen(
-    viewModel: HabitViewModel
+    viewModel: HabitViewModel = remember { HabitViewModel() }
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -59,129 +54,67 @@ fun HabitOverviewScreen(
 // ------------------- 1. OVERVIEW SCREEN -------------------
 @Composable
 private fun HabitOverviewContent(viewModel: HabitViewModel, uiState: HabitUiState) {
+    val progressPercentage = if (uiState.totalCount > 0) {
+        (uiState.completedCount.toFloat() / uiState.totalCount.toFloat() * 100).toInt()
+    } else 0
+
     Scaffold(
-        containerColor = BackgroundColor,
-        bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = 8.dp, start = 16.dp, end = 16.dp),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Surface(
-                    color = Color.White,
-                    shape = RoundedCornerShape(32.dp),
-                    shadowElevation = 8.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { }
-                        ) {
-                            Icon(Icons.Outlined.Home, contentDescription = "Beranda", tint = MutedPink, modifier = Modifier.size(22.dp))
-                            Text("Beranda", fontSize = 10.sp, color = MutedPink)
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { }
-                        ) {
-                            Icon(Icons.Outlined.Check, contentDescription = "Aktivitas", tint = RosePink, modifier = Modifier.size(22.dp))
-                            Text("Aktivitas", fontSize = 10.sp, color = RosePink, fontWeight = FontWeight.Bold)
-                        }
-
-                        Spacer(modifier = Modifier.width(48.dp))
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { }
-                        ) {
-                            Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "DompetKu", tint = MutedPink, modifier = Modifier.size(22.dp))
-                            Text("DompetKu", fontSize = 10.sp, color = MutedPink)
-                        }
-
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { }
-                        ) {
-                            Icon(Icons.Outlined.Person, contentDescription = "Profil", tint = MutedPink, modifier = Modifier.size(22.dp))
-                            Text("Profil", fontSize = 10.sp, color = MutedPink)
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .offset(y = (-16).dp)
-                        .size(56.dp)
-                        .shadow(8.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(RosePink, Peach)))
-                        .clickable { viewModel.openAddForm() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Tambah Kebiasaan", tint = Color.White, modifier = Modifier.size(30.dp))
-                }
-            }
-        }
+        containerColor = BackgroundColor
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        brush = Brush.horizontalGradient(listOf(RosePink, Peach)),
-                        shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
-                    )
-                    .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 32.dp)
+            // Header Awal (Target Hari Ini + Progress Bar Putih)
+            Card(
+                shape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(
-                            text = "Kebiasaan",
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.horizontalGradient(listOf(RosePink, Peach)))
+                        .padding(24.dp)
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Habit Tracker", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+                                Text("Target Hari Ini", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Surface(color = Color.White.copy(alpha = 0.25f), shape = RoundedCornerShape(20.dp)) {
+                                Text("$progressPercentage%", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        LinearProgressIndicator(
+                            progress = { if (uiState.totalCount > 0) uiState.completedCount.toFloat() / uiState.totalCount.toFloat() else 0f },
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                             color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
+                            trackColor = Color.White.copy(alpha = 0.35f)
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("${uiState.completedCount} dari ${uiState.totalCount} kebiasaan selesai", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
                     }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Text(
-                        text = "Hari ini",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "${uiState.completedCount} dari ${uiState.totalCount} selesai",
-                        color = Color.White,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Text("Minggu Ini", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkPlum)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
 
             val days = listOf(
                 DaySelector("Sen", "2"), DaySelector("Sel", "3"),
@@ -223,9 +156,36 @@ private fun HabitOverviewContent(viewModel: HabitViewModel, uiState: HabitUiStat
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text("Daftar Kebiasaan (Tgl ${uiState.selectedDateNumber})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = DarkPlum)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Daftar Kebiasaan (Tgl ${uiState.selectedDateNumber})",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkPlum
+                )
+
+                IconButton(
+                    onClick = { viewModel.openAddForm() },
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(RosePink)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Tambah Kebiasaan",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             LazyColumn(
@@ -316,12 +276,15 @@ private fun HabitDetailContent(viewModel: HabitViewModel, uiState: HabitUiState)
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+                        IconButton(
+                            onClick = { viewModel.navigateBackToOverview() },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
-                                .background(Color.White)
-                        )
+                                .background(Color.White.copy(alpha = 0.3f))
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                        }
                         Spacer(modifier = Modifier.width(14.dp))
                         Text(
                             text = habit.title,

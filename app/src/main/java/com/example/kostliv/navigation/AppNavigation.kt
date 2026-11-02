@@ -1,8 +1,6 @@
-
 package com.example.kostliv.navigation
 
 import android.net.Uri
-
 import java.util.Calendar
 import androidx.activity.compose.BackHandler
 import com.example.kostliv.feature.splitbill.CalculateManualScreen
@@ -34,13 +32,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kostliv.feature.auth.LoginScreen
 import com.example.kostliv.feature.auth.RegisterScreen
 import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
-import com.example.kostliv.feature.home.HomeScreen
-import com.example.kostliv.feature.profile.ProfileScreen
-import com.example.kostliv.feature.profile.EditProfileScreen
-import com.example.kostliv.feature.habit.HabitOverviewScreen
-import com.example.kostliv.feature.habit.HabitViewModel
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
+import com.example.kostliv.feature.habit.HabitOverviewScreen
+import com.example.kostliv.feature.habit.HabitViewModel
+import com.example.kostliv.feature.home.HomeScreen
+import com.example.kostliv.feature.profile.EditProfileScreen
+import com.example.kostliv.feature.profile.ProfileScreen
 import com.example.kostliv.feature.splitbill.ScanReceiptScreen
 import com.example.kostliv.feature.splitbill.SplitBillOverviewScreen
 import com.example.kostliv.feature.splitbill.ReceiptReviewScreen
@@ -62,13 +60,8 @@ import java.util.Locale
 fun AppNavigation() {
 
     // NAVIGASI UTAMA
-    var currentScreen by remember {
-        mutableStateOf("login")
-    }
-
-    var currentTab by remember {
-        mutableStateOf("home")
-    }
+    var currentScreen by remember { mutableStateOf("login") }
+    var currentTab by remember { mutableStateOf("home") }
 
     // DATA PROFIL
     var profileName by remember {
