@@ -1,6 +1,8 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
+import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
+import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
 import com.example.kostliv.feature.habit.HabitOverviewScreen
 import com.example.kostliv.feature.habit.HabitViewModel
 import com.example.kostliv.feature.profile.EditProfileScreen
@@ -55,8 +57,12 @@ fun AppNavigation() {
 
     var currentTab by remember { mutableStateOf("home") }
     val habitViewModel = remember { HabitViewModel() }
+    val dompetKuViewModel = remember { DompetKuViewModel() }
+    val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
 
     val isAuthScreen = currentScreen == "login" || currentScreen == "register"
+    val isDompetKuSubScreen =
+        (currentScreen == "dompetku" || currentScreen == "dompetku_form") && !dompetKuUiState.isRootDashboard
 
     val centerAction = when (currentScreen) {
         "splitbill" -> BottomAction(
@@ -80,14 +86,18 @@ fun AppNavigation() {
         contentWindowInsets = WindowInsets(0.dp),
 
         bottomBar = {
-            // Navbar disembunyikan di login dan register
-            if (!isAuthScreen) {
+            // Navbar disembunyikan di login, register, dan sub-screen DompetKu
+            if (!isAuthScreen && !isDompetKuSubScreen) {
                 DynamicBottomBar(
                     currentTab = currentTab,
                     centerAction = centerAction,
 
                     onTabSelected = { tab ->
                         currentTab = tab
+
+                        if (tab == "finance") {
+                            dompetKuViewModel.openDashboard()
+                        }
 
                         currentScreen = when (tab) {
                             "home" -> "home"
@@ -99,14 +109,18 @@ fun AppNavigation() {
                     },
 
                     onCenterAction = {
-                        currentScreen = when (currentScreen) {
-                            "splitbill" -> "splitbill_scan"
-                            "journal" -> "journal_form"
-                            "dompetku" -> "dompetku_form"
-                            "todo" -> "todo_form"
-                            "habit" -> "habit_form"
-                            "reminder" -> "reminder_form"
-                            else -> "home_form"
+                        if (currentScreen == "dompetku") {
+                            dompetKuViewModel.openAddExpenseForm()
+                        } else {
+                            currentScreen = when (currentScreen) {
+                                "splitbill" -> "splitbill_scan"
+                                "journal" -> "journal_form"
+                                "dompetku" -> "dompetku_form"
+                                "todo" -> "todo_form"
+                                "habit" -> "habit_form"
+                                "reminder" -> "reminder_form"
+                                else -> "home_form"
+                            }
                         }
                     }
                 )
@@ -143,6 +157,9 @@ fun AppNavigation() {
             "home" -> HomeScreen(
                 profileName = profileName,
                 onFeatureClick = { screen ->
+                    if (screen == "dompetku") {
+                        dompetKuViewModel.openDashboard()
+                    }
                     currentScreen = screen
 
                     currentTab = when (screen) {
@@ -153,6 +170,20 @@ fun AppNavigation() {
                 },
                 modifier = Modifier.padding(innerPadding)
             )
+
+            "dompetku" -> {
+                DompetKuNavigation(
+                    viewModel = dompetKuViewModel
+                )
+            }
+
+            "dompetku_form" -> {
+                LaunchedEffect(Unit) {
+                    dompetKuViewModel.openAddExpenseForm()
+                    currentScreen = "dompetku"
+                }
+            }
+
             "habit" -> {
                 Box(
                     modifier = Modifier
