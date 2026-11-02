@@ -1,3 +1,4 @@
+
 package com.example.kostliv.feature.auth
 
 import androidx.compose.foundation.background
@@ -37,18 +38,25 @@ private val BackgroundPink = Color(0xFFFFF7F5)
 private val DarkPlum = Color(0xFF493B45)
 private val MutedPink = Color(0xFFB99DA5)
 private val FieldBorder = Color(0xFFEADDE1)
+private val ErrorRed = Color(0xFFD9534F)
 
 @Composable
 fun RegisterScreen(
     onRegisterClick: (String, String, String) -> Unit,
-    onLoginClick: () -> Unit
+    onLoginClick: () -> Unit,
+    errorMessage: String? = null
 ) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
+
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+
+    var confirmPasswordError by remember {
+        mutableStateOf<String?>(null)
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = RosePink,
@@ -73,7 +81,7 @@ fun RegisterScreen(
             .imePadding()
     ) {
 
-        // HEADER: mengisi sisa ruang di atas kartu
+        // HEADER
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -81,7 +89,9 @@ fun RegisterScreen(
                 .statusBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Box(
                     modifier = Modifier
                         .size(60.dp)
@@ -116,10 +126,13 @@ fun RegisterScreen(
             }
         }
 
-        // KARTU DAFTAR (tinggi mengikuti isi, tanpa scroll)
+        // KARTU REGISTER
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
+            shape = RoundedCornerShape(
+                topStart = 36.dp,
+                topEnd = 36.dp
+            ),
             color = Color.White,
             shadowElevation = 8.dp
         ) {
@@ -144,14 +157,18 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Nama
+                // NAMA
                 FieldLabel("Nama lengkap")
+
                 Spacer(modifier = Modifier.height(4.dp))
+
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Masukkan nama lengkap") },
+                    placeholder = {
+                        Text("Masukkan nama lengkap")
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = fieldColors
@@ -159,14 +176,18 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Email
+                // EMAIL
                 FieldLabel("Email")
+
                 Spacer(modifier = Modifier.height(4.dp))
+
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("nama@email.com") },
+                    placeholder = {
+                        Text("nama@email.com")
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = fieldColors
@@ -174,14 +195,21 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Kata sandi
+                // PASSWORD
                 FieldLabel("Kata sandi")
+
                 Spacer(modifier = Modifier.height(4.dp))
+
                 OutlinedTextField(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = {
+                        password = it
+                        confirmPasswordError = null
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Minimal 6 karakter") },
+                    placeholder = {
+                        Text("Minimal 6 karakter")
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     visualTransformation = if (passwordVisible) {
@@ -191,7 +219,9 @@ fun RegisterScreen(
                     },
                     trailingIcon = {
                         IconButton(
-                            onClick = { passwordVisible = !passwordVisible }
+                            onClick = {
+                                passwordVisible = !passwordVisible
+                            }
                         ) {
                             Icon(
                                 imageVector = if (passwordVisible) {
@@ -213,14 +243,21 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Konfirmasi kata sandi
+                // KONFIRMASI PASSWORD
                 FieldLabel("Konfirmasi kata sandi")
+
                 Spacer(modifier = Modifier.height(4.dp))
+
                 OutlinedTextField(
                     value = confirmPassword,
-                    onValueChange = { confirmPassword = it },
+                    onValueChange = {
+                        confirmPassword = it
+                        confirmPasswordError = null
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Ulangi kata sandi") },
+                    placeholder = {
+                        Text("Ulangi kata sandi")
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     visualTransformation = if (confirmPasswordVisible) {
@@ -231,7 +268,8 @@ fun RegisterScreen(
                     trailingIcon = {
                         IconButton(
                             onClick = {
-                                confirmPasswordVisible = !confirmPasswordVisible
+                                confirmPasswordVisible =
+                                    !confirmPasswordVisible
                             }
                         ) {
                             Icon(
@@ -252,11 +290,41 @@ fun RegisterScreen(
                     colors = fieldColors
                 )
 
+                // PESAN ERROR KONFIRMASI PASSWORD
+                if (confirmPasswordError != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = confirmPasswordError!!,
+                        color = ErrorRed,
+                        fontSize = 12.sp
+                    )
+                }
+
+                // PESAN ERROR DARI AUTH VIEWMODEL
+                if (errorMessage != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = errorMessage,
+                        color = ErrorRed,
+                        fontSize = 12.sp
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Tombol Buat Akun (gradasi)
+                // TOMBOL BUAT AKUN
                 Button(
-                    onClick = { onRegisterClick(name, email, password) },
+                    onClick = {
+                        if (password != confirmPassword) {
+                            confirmPasswordError =
+                                "Konfirmasi kata sandi tidak cocok."
+                        } else {
+                            confirmPasswordError = null
+                            onRegisterClick(name, email, password)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
@@ -287,7 +355,7 @@ fun RegisterScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Navigasi masuk
+                // NAVIGASI KE LOGIN
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center
@@ -303,7 +371,9 @@ fun RegisterScreen(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = RosePink,
-                        modifier = Modifier.clickable(onClick = onLoginClick)
+                        modifier = Modifier.clickable(
+                            onClick = onLoginClick
+                        )
                     )
                 }
             }
