@@ -1,6 +1,9 @@
 package com.example.kostliv.feature.dompetku.viewmodel
 
 import android.net.Uri
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.Calendar
 import androidx.lifecycle.ViewModel
 import com.example.kostliv.feature.dompetku.model.CategoryBudgetProgress
 import com.example.kostliv.feature.dompetku.model.MonthlyBudget
@@ -477,6 +480,57 @@ class DompetKuViewModel : ViewModel() {
             year = year,
             filter = state.selectedFilter,
             route = DompetKuScreenRoute.Dashboard
+        )
+    }
+
+    fun addSplitBillExpense(
+        splitBillId: String,
+        title: String,
+        amount: Long,
+        date: String
+    ) {
+        if (amount <= 0L) return
+
+        val state = _uiState.value
+        val transactionId = "splitbill_$splitBillId"
+
+        // Cegah transaksi Split Bill tercatat dua kali
+        if (state.allTransactions.any { it.id == transactionId }) return
+
+        val parsedDate = try {
+            SimpleDateFormat(
+                "dd MMMM yyyy",
+                Locale("id", "ID")
+            ).parse(date)
+        } catch (e: Exception) {
+            null
+        }
+
+        val calendar = java.util.Calendar.getInstance().apply {
+            if (parsedDate != null) {
+                time = parsedDate
+            }
+        }
+
+        val newTransaction = Transaction(
+            id = transactionId,
+            type = TransactionType.EXPENSE,
+            title = title,
+            amount = amount,
+            category = TransactionCategory.LAINNYA_EXPENSE,
+            day = calendar.get(java.util.Calendar.DAY_OF_MONTH),
+            month = calendar.get(java.util.Calendar.MONTH) + 1,
+            year = calendar.get(java.util.Calendar.YEAR),
+            notes = "Pengeluaran dari Split Bill"
+        )
+
+        recalculateState(
+            transactions = listOf(newTransaction) + state.allTransactions,
+            budgets = state.allBudgets,
+            month = state.selectedMonth,
+            year = state.selectedYear,
+            filter = state.selectedFilter,
+            route = state.currentRoute
         )
     }
 

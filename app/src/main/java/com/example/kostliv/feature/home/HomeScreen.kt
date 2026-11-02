@@ -48,6 +48,8 @@ private data class FeatureItem(
 @Composable
 fun HomeScreen(
     profileName: String,
+    remainingMoney: Long,
+    dailyAllowance: Long,
     onFeatureClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -164,7 +166,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 Text(
-                    text = "Rp1.250.000",
+                    text = formatRupiah(remainingMoney),
                     color = Color.White,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold
@@ -177,7 +179,7 @@ fun HomeScreen(
                     color = Color.White.copy(alpha = 0.22f)
                 ) {
                     Text(
-                        text = "Jatah hari ini Rp17.000",
+                        text = "Jatah hari ini ${formatRupiah(dailyAllowance)}",
                         color = Color.White,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(
@@ -361,4 +363,12 @@ private fun TodayRow(
             fontSize = 12.sp
         )
     }
+}
+
+private fun formatRupiah(amount: Long): String {
+    return "Rp" + String.format(
+        Locale("id", "ID"),
+        "%,d",
+        amount
+    ).replace(',', '.')
 }
