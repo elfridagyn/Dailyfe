@@ -1,11 +1,9 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
-import com.example.kostliv.feature.profile.EditProfileScreen
-import androidx.compose.foundation.layout.Box
-import com.example.kostliv.feature.profile.ProfileScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,7 +25,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kostliv.feature.auth.LoginScreen
 import com.example.kostliv.feature.auth.RegisterScreen
+import com.example.kostliv.feature.habit.HabitOverviewScreen
 import com.example.kostliv.feature.home.HomeScreen
+import com.example.kostliv.feature.profile.EditProfileScreen
+import com.example.kostliv.feature.profile.ProfileScreen
 
 private val BackgroundColor = Color(0xFFFFF7F5)
 private val RosePink = Color(0xFFE98FA8)
@@ -37,7 +38,7 @@ private val DarkPlum = Color(0xFF493B45)
 fun AppNavigation() {
 
     // Mulai dari halaman login
-    var currentScreen by remember { mutableStateOf("login") }
+    var currentScreen by remember { mutableStateOf("habit") }
     var profileName by remember {
         mutableStateOf("Elfrida Gyon Widad")
     }
@@ -150,6 +151,7 @@ fun AppNavigation() {
                 },
                 modifier = Modifier.padding(innerPadding)
             )
+
             "profile" -> {
                 Box(
                     modifier = Modifier
@@ -170,6 +172,7 @@ fun AppNavigation() {
                     )
                 }
             }
+
             "edit_profile" -> {
                 Box(
                     modifier = Modifier
@@ -194,6 +197,17 @@ fun AppNavigation() {
                             profileImageUri = uri
                         }
                     )
+                }
+            }
+
+            // HABIT TRACKER SCREEN SALSA
+            "habit" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    HabitOverviewScreen()
                 }
             }
 
