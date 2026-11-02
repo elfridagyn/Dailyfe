@@ -1,60 +1,70 @@
+
 package com.example.kostliv.navigation
 
 import android.net.Uri
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
 import com.example.kostliv.feature.habit.HabitOverviewScreen
 import com.example.kostliv.feature.habit.HabitViewModel
 import com.example.kostliv.feature.profile.EditProfileScreen
 import androidx.compose.foundation.layout.Box
-import com.example.kostliv.feature.profile.ProfileScreen
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+
 import com.example.kostliv.feature.auth.LoginScreen
 import com.example.kostliv.feature.auth.RegisterScreen
 import com.example.kostliv.feature.home.HomeScreen
-
-private val BackgroundColor = Color(0xFFFFF7F5)
-private val RosePink = Color(0xFFE98FA8)
-private val DarkPlum = Color(0xFF493B45)
+import com.example.kostliv.feature.profile.ProfileScreen
+import com.example.kostliv.feature.profile.EditProfileScreen
+import com.example.kostliv.feature.habit.HabitOverviewScreen
+import com.example.kostliv.feature.habit.HabitViewModel
 
 @Composable
 fun AppNavigation() {
 
-    // Mulai dari halaman login
     var currentScreen by remember { mutableStateOf("login") }
+    var currentTab by remember { mutableStateOf("home") }
+
     var profileName by remember {
         mutableStateOf("Elfrida Gyon Widad")
     }
+
     var profileEmail by remember {
         mutableStateOf("elfrida@email.com")
     }
+
     var profilePhone by remember {
         mutableStateOf("08xxxxxxxxxx")
     }
+
     var profileImageUri by remember {
         mutableStateOf<Uri?>(null)
     }
 
+    val habitViewModel: HabitViewModel = viewModel()
+
+    val isAuthScreen =
+        currentScreen == "login" || currentScreen == "register"
     var currentTab by remember { mutableStateOf("home") }
     val habitViewModel = remember { HabitViewModel() }
     val dompetKuViewModel = remember { DompetKuViewModel() }
@@ -82,10 +92,10 @@ fun AppNavigation() {
     }
 
     Scaffold(
-        containerColor = BackgroundColor,
-        contentWindowInsets = WindowInsets(0.dp),
-
+        containerColor = Color(0xFFFFF7F5),
+        contentWindowInsets = WindowInsets(0),
         bottomBar = {
+            if (!isAuthScreen) {
             // Navbar disembunyikan di login, register, dan sub-screen DompetKu
             if (!isAuthScreen && !isDompetKuSubScreen) {
                 DynamicBottomBar(
@@ -109,6 +119,20 @@ fun AppNavigation() {
                     },
 
                     onCenterAction = {
+                        when (currentScreen) {
+                            "habit" -> {
+                                habitViewModel.openAddForm()
+                            }
+
+                            else -> {
+                                currentScreen = when (currentScreen) {
+                                    "splitbill" -> "splitbill_scan"
+                                    "journal" -> "journal_form"
+                                    "dompetku" -> "dompetku_form"
+                                    "todo" -> "todo_form"
+                                    "reminder" -> "reminder_form"
+                                    else -> "home_form"
+                                }
                         if (currentScreen == "dompetku") {
                             dompetKuViewModel.openAddExpenseForm()
                         } else {
@@ -128,8 +152,62 @@ fun AppNavigation() {
         }
     ) { innerPadding ->
 
-        when (currentScreen) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
 
+            when (currentScreen) {
+
+                // LOGIN
+                "login" -> {
+                    LoginScreen(
+                        onLoginClick = { email, _ ->
+                            profileEmail = email
+                            currentScreen = "home"
+                            currentTab = "home"
+                        },
+                        onRegisterClick = {
+                            currentScreen = "register"
+                        }
+                    )
+                }
+
+                // REGISTER
+                "register" -> {
+                    RegisterScreen(
+                        onRegisterClick = { name, email, _ ->
+                            profileName = name
+                            profileEmail = email
+                            currentScreen = "home"
+                            currentTab = "home"
+                        },
+                        onLoginClick = {
+                            currentScreen = "login"
+                        }
+                    )
+                }
+
+                // HOME
+                "home" -> {
+                    HomeScreen(
+                        profileName = profileName,
+                        onFeatureClick = { screen ->
+                            currentScreen = screen
+
+                            currentTab = when (screen) {
+                                "todo", "habit" -> "activity"
+                                "dompetku" -> "finance"
+                                "profile" -> "profile"
+                                else -> "home"
+                            }
+                        }
+                    )
+                }
+
+                // HABIT TRACKER
+                "habit" -> {
             "login" -> LoginScreen(
                 onLoginClick = { email, password ->
                     if (email.isNotBlank() && password.isNotBlank()) {
@@ -194,6 +272,9 @@ fun AppNavigation() {
                         viewModel = habitViewModel
                     )
                 }
+
+                // PROFILE
+                "profile" -> {
             }
             "profile" -> {
                 Box(
@@ -214,101 +295,85 @@ fun AppNavigation() {
                         }
                     )
                 }
-            }
-            "edit_profile" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
+
+                // EDIT PROFILE
+                "edit_profile" -> {
                     EditProfileScreen(
                         initialName = profileName,
                         initialEmail = profileEmail,
                         initialPhone = profilePhone,
-                        profileImageUri = profileImageUri,
+
                         onBack = {
                             currentScreen = "profile"
                         },
+
                         onSave = { name, email, phone ->
                             profileName = name
                             profileEmail = email
                             profilePhone = phone
                             currentScreen = "profile"
                         },
+
+                        profileImageUri = profileImageUri,
+
                         onPhotoSelected = { uri ->
                             profileImageUri = uri
                         }
                     )
                 }
-            }
 
-            else -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(BackgroundColor)
-                    .padding(innerPadding)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.Top
-            ) {
+                // PLACEHOLDER FITUR LAIN
+                else -> {
+                    FeaturePlaceholder(
+                        screen = currentScreen,
+                        onBack = {
+                            currentScreen = when {
+                                currentScreen.startsWith("dompetku_") -> "dompetku"
+                                currentScreen.startsWith("todo_") -> "todo"
+                                currentScreen.startsWith("reminder_") -> "reminder"
+                                currentScreen.startsWith("journal_") -> "journal"
+                                currentScreen.startsWith("splitbill_") -> "splitbill"
+                                currentScreen.endsWith("_detail") -> "home"
+                                else -> "home"
+                            }
 
-                Text(
-                    text = "Dailyfe",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkPlum
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = when (currentScreen) {
-                        "todo" -> "To-do List & Schedule"
-                        "dompetku" -> "DompetKu"
-                        "habit" -> "Habit Tracker"
-                        "reminder" -> "Reminders"
-                        "journal" -> "Journal & Mood"
-                        "splitbill" -> "Split Bill"
-                        "profile" -> "Profil"
-                        "edit_profile" -> "Edit Profil"
-                        "splitbill_scan" -> "Scan Struk"
-                        "journal_form" -> "Tulis Jurnal"
-                        "dompetku_form" -> "Tambah Transaksi"
-                        "todo_form" -> "Tambah Kegiatan"
-                        "habit_form" -> "Tambah Kebiasaan"
-                        "reminder_form" -> "Tambah Pengingat"
-                        "home_form" -> "Tambah Aktivitas"
-                        else -> "Halaman Dailyfe"
-                    },
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DarkPlum
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Halaman ini masih dalam tahap pengembangan.",
-                    fontSize = 14.sp,
-                    color = DarkPlum
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Button(
-                    onClick = {
-                        currentScreen = "home"
-                        currentTab = "home"
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = RosePink
-                    )
-                ) {
-                    Text(
-                        text = "Kembali ke Beranda",
-                        color = Color.White
+                            currentTab = when (currentScreen) {
+                                "todo", "habit" -> "activity"
+                                "dompetku" -> "finance"
+                                else -> "home"
+                            }
+                        }
                     )
                 }
             }
+        }
+    }
+}
+
+// HALAMAN SEMENTARA UNTUK FITUR YANG BELUM DIINTEGRASIKAN
+@Composable
+private fun FeaturePlaceholder(
+    screen: String,
+    onBack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        Text(
+            text = screen.replace("_", " ").uppercase(),
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Text(
+            text = "Halaman fitur sedang dalam proses pengembangan."
+        )
+
+        TextButton(
+            onClick = onBack
+        ) {
+            Text("Kembali")
         }
     }
 }
