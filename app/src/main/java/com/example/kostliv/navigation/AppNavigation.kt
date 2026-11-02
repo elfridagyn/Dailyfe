@@ -2,16 +2,10 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
-import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
-import com.example.kostliv.feature.habit.HabitOverviewScreen
-import com.example.kostliv.feature.habit.HabitViewModel
-import com.example.kostliv.feature.profile.EditProfileScreen
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,6 +16,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,13 +34,17 @@ import com.example.kostliv.feature.profile.ProfileScreen
 import com.example.kostliv.feature.profile.EditProfileScreen
 import com.example.kostliv.feature.habit.HabitOverviewScreen
 import com.example.kostliv.feature.habit.HabitViewModel
+import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
+import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
 
 @Composable
 fun AppNavigation() {
 
+    // NAVIGASI UTAMA
     var currentScreen by remember { mutableStateOf("login") }
     var currentTab by remember { mutableStateOf("home") }
 
+    // DATA PROFIL
     var profileName by remember {
         mutableStateOf("Elfrida Gyon Widad")
     }
@@ -61,19 +61,22 @@ fun AppNavigation() {
         mutableStateOf<Uri?>(null)
     }
 
+    // VIEWMODEL
     val habitViewModel: HabitViewModel = viewModel()
+    val dompetKuViewModel: DompetKuViewModel = viewModel()
 
-    val isAuthScreen =
-        currentScreen == "login" || currentScreen == "register"
-    var currentTab by remember { mutableStateOf("home") }
-    val habitViewModel = remember { HabitViewModel() }
-    val dompetKuViewModel = remember { DompetKuViewModel() }
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
 
-    val isAuthScreen = currentScreen == "login" || currentScreen == "register"
-    val isDompetKuSubScreen =
-        (currentScreen == "dompetku" || currentScreen == "dompetku_form") && !dompetKuUiState.isRootDashboard
+    // KONDISI HALAMAN
+    val isAuthScreen =
+        currentScreen == "login" || currentScreen == "register"
 
+    val isDompetKuSubScreen =
+        (currentScreen == "dompetku" ||
+                currentScreen == "dompetku_form") &&
+                !dompetKuUiState.isRootDashboard
+
+    // TOMBOL TENGAH NAVBAR
     val centerAction = when (currentScreen) {
         "splitbill" -> BottomAction(
             icon = Icons.Outlined.QrCodeScanner,
@@ -94,10 +97,12 @@ fun AppNavigation() {
     Scaffold(
         containerColor = Color(0xFFFFF7F5),
         contentWindowInsets = WindowInsets(0),
+
         bottomBar = {
-            if (!isAuthScreen) {
-            // Navbar disembunyikan di login, register, dan sub-screen DompetKu
+            // Navbar disembunyikan pada login, register,
+            // dan halaman turunan DompetKu.
             if (!isAuthScreen && !isDompetKuSubScreen) {
+
                 DynamicBottomBar(
                     currentTab = currentTab,
                     centerAction = centerAction,
@@ -124,26 +129,18 @@ fun AppNavigation() {
                                 habitViewModel.openAddForm()
                             }
 
+                            "dompetku" -> {
+                                dompetKuViewModel.openAddExpenseForm()
+                            }
+
                             else -> {
                                 currentScreen = when (currentScreen) {
                                     "splitbill" -> "splitbill_scan"
                                     "journal" -> "journal_form"
-                                    "dompetku" -> "dompetku_form"
                                     "todo" -> "todo_form"
                                     "reminder" -> "reminder_form"
                                     else -> "home_form"
                                 }
-                        if (currentScreen == "dompetku") {
-                            dompetKuViewModel.openAddExpenseForm()
-                        } else {
-                            currentScreen = when (currentScreen) {
-                                "splitbill" -> "splitbill_scan"
-                                "journal" -> "journal_form"
-                                "dompetku" -> "dompetku_form"
-                                "todo" -> "todo_form"
-                                "habit" -> "habit_form"
-                                "reminder" -> "reminder_form"
-                                else -> "home_form"
                             }
                         }
                     }
@@ -168,6 +165,7 @@ fun AppNavigation() {
                             currentScreen = "home"
                             currentTab = "home"
                         },
+
                         onRegisterClick = {
                             currentScreen = "register"
                         }
@@ -183,6 +181,7 @@ fun AppNavigation() {
                             currentScreen = "home"
                             currentTab = "home"
                         },
+
                         onLoginClick = {
                             currentScreen = "login"
                         }
@@ -193,7 +192,12 @@ fun AppNavigation() {
                 "home" -> {
                     HomeScreen(
                         profileName = profileName,
+
                         onFeatureClick = { screen ->
+                            if (screen == "dompetku") {
+                                dompetKuViewModel.openDashboard()
+                            }
+
                             currentScreen = screen
 
                             currentTab = when (screen) {
@@ -206,68 +210,23 @@ fun AppNavigation() {
                     )
                 }
 
+                // DOMPETKU
+                "dompetku" -> {
+                    DompetKuNavigation(
+                        viewModel = dompetKuViewModel
+                    )
+                }
+
+                // MEMBUKA FORM TAMBAH DOMPETKU
+                "dompetku_form" -> {
+                    LaunchedEffect(Unit) {
+                        dompetKuViewModel.openAddExpenseForm()
+                        currentScreen = "dompetku"
+                    }
+                }
+
                 // HABIT TRACKER
                 "habit" -> {
-            "login" -> LoginScreen(
-                onLoginClick = { email, password ->
-                    if (email.isNotBlank() && password.isNotBlank()) {
-                        currentScreen = "home"
-                        currentTab = "home"
-                    }
-                },
-                onRegisterClick = { currentScreen = "register" }
-            )
-
-            "register" -> RegisterScreen(
-                onRegisterClick = { name, email, password ->
-                    if (
-                        name.isNotBlank() &&
-                        email.isNotBlank() &&
-                        password.isNotBlank()
-                    ) {
-                        // Simulasi pendaftaran berhasil
-                        currentScreen = "login"
-                    }
-                },
-                onLoginClick = { currentScreen = "login" }
-            )
-
-            "home" -> HomeScreen(
-                profileName = profileName,
-                onFeatureClick = { screen ->
-                    if (screen == "dompetku") {
-                        dompetKuViewModel.openDashboard()
-                    }
-                    currentScreen = screen
-
-                    currentTab = when (screen) {
-                        "todo" -> "activity"
-                        "dompetku" -> "finance"
-                        else -> "home"
-                    }
-                },
-                modifier = Modifier.padding(innerPadding)
-            )
-
-            "dompetku" -> {
-                DompetKuNavigation(
-                    viewModel = dompetKuViewModel
-                )
-            }
-
-            "dompetku_form" -> {
-                LaunchedEffect(Unit) {
-                    dompetKuViewModel.openAddExpenseForm()
-                    currentScreen = "dompetku"
-                }
-            }
-
-            "habit" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
                     HabitOverviewScreen(
                         viewModel = habitViewModel
                     )
@@ -275,20 +234,15 @@ fun AppNavigation() {
 
                 // PROFILE
                 "profile" -> {
-            }
-            "profile" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
                     ProfileScreen(
                         profileName = profileName,
                         profileEmail = profileEmail,
                         profileImageUri = profileImageUri,
+
                         onEditProfile = {
                             currentScreen = "edit_profile"
                         },
+
                         onLogout = {
                             currentScreen = "login"
                             currentTab = "home"
@@ -326,14 +280,24 @@ fun AppNavigation() {
                 else -> {
                     FeaturePlaceholder(
                         screen = currentScreen,
+
                         onBack = {
                             currentScreen = when {
-                                currentScreen.startsWith("dompetku_") -> "dompetku"
-                                currentScreen.startsWith("todo_") -> "todo"
-                                currentScreen.startsWith("reminder_") -> "reminder"
-                                currentScreen.startsWith("journal_") -> "journal"
-                                currentScreen.startsWith("splitbill_") -> "splitbill"
-                                currentScreen.endsWith("_detail") -> "home"
+                                currentScreen.startsWith("dompetku_") ->
+                                    "dompetku"
+
+                                currentScreen.startsWith("todo_") ->
+                                    "todo"
+
+                                currentScreen.startsWith("reminder_") ->
+                                    "reminder"
+
+                                currentScreen.startsWith("journal_") ->
+                                    "journal"
+
+                                currentScreen.startsWith("splitbill_") ->
+                                    "splitbill"
+
                                 else -> "home"
                             }
 
@@ -350,7 +314,7 @@ fun AppNavigation() {
     }
 }
 
-// HALAMAN SEMENTARA UNTUK FITUR YANG BELUM DIINTEGRASIKAN
+// PLACEHOLDER HALAMAN YANG BELUM DIINTEGRASIKAN
 @Composable
 private fun FeaturePlaceholder(
     screen: String,
