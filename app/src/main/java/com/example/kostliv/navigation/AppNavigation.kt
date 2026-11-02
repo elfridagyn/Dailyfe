@@ -2,7 +2,7 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
-
+import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -62,10 +62,12 @@ fun AppNavigation() {
     }
 
     // VIEWMODEL
+    val authViewModel: AuthViewModel = viewModel()
     val habitViewModel: HabitViewModel = viewModel()
     val dompetKuViewModel: DompetKuViewModel = viewModel()
 
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
+    val authUiState by authViewModel.uiState.collectAsState()
 
     // KONDISI HALAMAN
     val isAuthScreen =
@@ -157,32 +159,50 @@ fun AppNavigation() {
 
             when (currentScreen) {
 
-                // LOGIN
                 "login" -> {
                     LoginScreen(
-                        onLoginClick = { email, _ ->
-                            profileEmail = email
-                            currentScreen = "home"
-                            currentTab = "home"
+                        errorMessage = authUiState.errorMessage,
+
+                        onLoginClick = { email, password ->
+                            val isSuccess = authViewModel.login(email, password)
+
+                            if (isSuccess) {
+                                profileEmail = email
+                                profileName = email.substringBefore("@")
+                                currentScreen = "home"
+                                currentTab = "home"
+                            }
                         },
 
                         onRegisterClick = {
+                            authViewModel.clearMessage()
                             currentScreen = "register"
                         }
                     )
                 }
 
-                // REGISTER
                 "register" -> {
                     RegisterScreen(
-                        onRegisterClick = { name, email, _ ->
-                            profileName = name
-                            profileEmail = email
-                            currentScreen = "home"
-                            currentTab = "home"
+                        errorMessage = authUiState.errorMessage,
+
+                        onRegisterClick = { name, email, password ->
+                            val isSuccess = authViewModel.register(
+                                name = name,
+                                email = email,
+                                password = password
+                            )
+
+                            if (isSuccess) {
+                                profileName = name
+                                profileEmail = email
+
+                                authViewModel.clearMessage()
+                                currentScreen = "login"
+                            }
                         },
 
                         onLoginClick = {
+                            authViewModel.clearMessage()
                             currentScreen = "login"
                         }
                     )
@@ -244,6 +264,7 @@ fun AppNavigation() {
                         },
 
                         onLogout = {
+                            authViewModel.logout()
                             currentScreen = "login"
                             currentTab = "home"
                         }

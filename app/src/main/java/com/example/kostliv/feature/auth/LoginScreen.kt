@@ -43,7 +43,8 @@ private val FieldBorder = Color(0xFFEADDE1)
 @Composable
 fun LoginScreen(
     onLoginClick: (String, String) -> Unit,
-    onRegisterClick: () -> Unit
+    onRegisterClick: () -> Unit,
+    errorMessage: String? = null
 ) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -213,6 +214,15 @@ fun LoginScreen(
                     },
                     colors = fieldColors
                 )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        color = Color(0xFFD9534F),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 
