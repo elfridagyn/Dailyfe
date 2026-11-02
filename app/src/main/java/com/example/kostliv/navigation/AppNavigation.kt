@@ -1,8 +1,6 @@
-
 package com.example.kostliv.navigation
 
 import android.net.Uri
-import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,19 +27,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 import com.example.kostliv.feature.auth.LoginScreen
 import com.example.kostliv.feature.auth.RegisterScreen
-import com.example.kostliv.feature.home.HomeScreen
-import com.example.kostliv.feature.profile.ProfileScreen
-import com.example.kostliv.feature.profile.EditProfileScreen
-import com.example.kostliv.feature.habit.HabitOverviewScreen
-import com.example.kostliv.feature.habit.HabitViewModel
+import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
+import com.example.kostliv.feature.habit.HabitOverviewScreen
+import com.example.kostliv.feature.habit.HabitViewModel
+import com.example.kostliv.feature.home.HomeScreen
+import com.example.kostliv.feature.profile.EditProfileScreen
+import com.example.kostliv.feature.profile.ProfileScreen
 
 @Composable
 fun AppNavigation() {
 
     // NAVIGASI UTAMA
-    var currentScreen by remember { mutableStateOf("login") }
+    var currentScreen by remember { mutableStateOf("habit") }
     var currentTab by remember { mutableStateOf("home") }
 
     // DATA PROFIL
