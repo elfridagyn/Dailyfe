@@ -20,29 +20,19 @@ class AuthViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    // Login dummy untuk Progress 1
     fun login(email: String, password: String): Boolean {
         if (email.isBlank() || password.isBlank()) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Email dan password wajib diisi.",
-                successMessage = null
-            )
+            setError("Email dan password wajib diisi.")
             return false
         }
 
         if (!email.contains("@")) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Format email tidak valid.",
-                successMessage = null
-            )
+            setError("Format email tidak valid.")
             return false
         }
 
         if (password.length < 6) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Password minimal 6 karakter.",
-                successMessage = null
-            )
+            setError("Password minimal 6 karakter.")
             return false
         }
 
@@ -57,33 +47,23 @@ class AuthViewModel : ViewModel() {
         return true
     }
 
-    // Register dummy untuk Progress 1
     fun register(
         name: String,
         email: String,
         password: String
     ): Boolean {
         if (name.isBlank() || email.isBlank() || password.isBlank()) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Semua kolom wajib diisi.",
-                successMessage = null
-            )
+            setError("Semua kolom wajib diisi.")
             return false
         }
 
         if (!email.contains("@")) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Format email tidak valid.",
-                successMessage = null
-            )
+            setError("Format email tidak valid.")
             return false
         }
 
         if (password.length < 6) {
-            _uiState.value = _uiState.value.copy(
-                errorMessage = "Password minimal 6 karakter.",
-                successMessage = null
-            )
+            setError("Password minimal 6 karakter.")
             return false
         }
 
@@ -97,6 +77,26 @@ class AuthViewModel : ViewModel() {
         return true
     }
 
+    // Validasi email untuk simulasi lupa password Progress 1
+    fun sendResetEmail(email: String): Boolean {
+        if (email.isBlank()) {
+            setError("Email wajib diisi.")
+            return false
+        }
+
+        if (!email.contains("@") || !email.substringAfter("@").contains(".")) {
+            setError("Format email tidak valid.")
+            return false
+        }
+
+        _uiState.value = _uiState.value.copy(
+            errorMessage = null,
+            successMessage = "Instruksi reset password berhasil disiapkan."
+        )
+
+        return true
+    }
+
     fun logout() {
         _uiState.value = AuthUiState()
     }
@@ -104,6 +104,13 @@ class AuthViewModel : ViewModel() {
     fun clearMessage() {
         _uiState.value = _uiState.value.copy(
             errorMessage = null,
+            successMessage = null
+        )
+    }
+
+    private fun setError(message: String) {
+        _uiState.value = _uiState.value.copy(
+            errorMessage = message,
             successMessage = null
         )
     }
