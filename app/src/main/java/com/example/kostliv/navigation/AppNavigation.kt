@@ -57,6 +57,11 @@ import com.example.kostliv.feature.habit.HabitOverviewScreen
 import com.example.kostliv.feature.habit.HabitViewModel
 
 import com.example.kostliv.feature.home.HomeScreen
+import com.example.kostliv.feature.journal.screens.AddJournalScreen
+import com.example.kostliv.feature.journal.screens.EditJournalScreen
+import com.example.kostliv.feature.journal.screens.JournalDetailScreen
+import com.example.kostliv.feature.journal.screens.JournalScreen
+import com.example.kostliv.feature.journal.viewmodel.JournalViewModel
 import com.example.kostliv.feature.profile.EditProfileScreen
 import com.example.kostliv.feature.profile.ProfileScreen
 
@@ -145,16 +150,24 @@ fun AppNavigation() {
         mutableStateOf<Uri?>(null)
     }
 
+    // DATA JOURNAL
+
+    var selectedJournalId by remember {
+        mutableStateOf<String?>(null)
+    }
+
     // VIEWMODEL
 
     val authViewModel: AuthViewModel = viewModel()
     val habitViewModel: HabitViewModel = viewModel()
     val dompetKuViewModel: DompetKuViewModel = viewModel()
     val splitBillViewModel: SplitBillViewModel = viewModel()
+    val journalViewModel: JournalViewModel = viewModel()
 
     val authUiState by authViewModel.uiState.collectAsState()
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
     val splitBillUiState by splitBillViewModel.uiState.collectAsState()
+    val journalUiState by journalViewModel.uiState.collectAsState()
 
     // PERHITUNGAN UANG HARIAN
 
@@ -231,6 +244,9 @@ fun AppNavigation() {
     val isSplitBillSubScreen =
         currentScreen.startsWith("splitbill_")
 
+    val isJournalSubScreen =
+        currentScreen in listOf("journal_form", "journal_detail", "journal_edit")
+
     // BACK HANDLER AUTENTIKASI
 
     BackHandler(
@@ -268,8 +284,12 @@ fun AppNavigation() {
                 }
             }
 
+            "journal_edit" -> "journal_detail"
+            "journal_detail" -> "journal"
+            "journal_form" -> "journal"
+
             "edit_profile" -> "profile"
-            "profile", "habit", "dompetku", "todo" -> "home"
+            "profile", "habit", "dompetku", "todo", "journal" -> "home"
             else -> "home"
         }
 
@@ -307,7 +327,8 @@ fun AppNavigation() {
             if (
                 !isAuthScreen &&
                 !isDompetKuSubScreen &&
-                !isSplitBillSubScreen
+                !isSplitBillSubScreen &&
+                !isJournalSubScreen
             ) {
                 DynamicBottomBar(
                     currentTab = currentTab,
@@ -1106,6 +1127,82 @@ fun AppNavigation() {
 
                                 onPhotoSelected = { uri ->
                                     profileImageUri = uri
+                                }
+                            )
+                        }
+
+                        // JOURNAL OVERVIEW
+
+                        "journal" -> {
+                            JournalScreen(
+                                uiState = journalUiState,
+                                onCardClick = { journalId ->
+                                    selectedJournalId = journalId
+                                    currentScreen = "journal_detail"
+                                },
+                                onMoodFilterSelected = { mood ->
+                                    journalViewModel.selectMoodFilter(mood)
+                                },
+                                onDayChartClick = { daySummary ->
+                                    journalViewModel.selectGraphDay(daySummary)
+                                },
+                                onAddNewJournal = {
+                                    currentScreen = "journal_form"
+                                }
+                            )
+                        }
+
+                        // TAMBAH JURNAL
+
+                        "journal_form" -> {
+                            AddJournalScreen(
+                                onBack = {
+                                    currentScreen = "journal"
+                                },
+                                onSave = { newEntry ->
+                                    journalViewModel.addJournal(newEntry)
+                                    currentScreen = "journal"
+                                }
+                            )
+                        }
+
+                        // DETAIL JURNAL
+
+                        "journal_detail" -> {
+                            val currentEntry = journalUiState.entries.find { it.id == selectedJournalId }
+
+                            JournalDetailScreen(
+                                entry = currentEntry,
+                                onBack = {
+                                    currentScreen = "journal"
+                                },
+                                onEdit = { journalId ->
+                                    selectedJournalId = journalId
+                                    currentScreen = "journal_edit"
+                                },
+                                onDelete = { journalId ->
+                                    journalViewModel.deleteJournal(journalId)
+                                    selectedJournalId = null
+                                    currentScreen = "journal"
+                                }
+                            )
+                        }
+
+                        // EDIT JURNAL
+
+                        "journal_edit" -> {
+                            val currentEntry = journalUiState.entries.find { it.id == selectedJournalId }
+
+                            EditJournalScreen(
+                                entry = currentEntry,
+                                onBack = {
+                                    currentScreen = "journal_detail"
+                                },
+                                onSave = { updatedEntry ->
+                                    journalViewModel.updateJournal(updatedEntry)
+                                    journalViewModel.selectMoodFilter(null)
+                                    selectedJournalId = null
+                                    currentScreen = "journal"
                                 }
                             )
                         }
