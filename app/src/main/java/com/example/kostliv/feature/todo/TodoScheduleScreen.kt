@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.kostliv.feature.todo.model.TodoItem
+import com.example.kostliv.feature.todo.model.ScheduleItem
 
 // ---------- Warna ----------
 private val BgColor = Color(0xFFFFF7F5)
@@ -39,14 +41,34 @@ private val HeaderBrush = Brush.verticalGradient(
 private val HeaderHeight = 215.dp
 
 @Composable
-fun TodoScheduleScreen() {
-    var selectedTab by remember { mutableIntStateOf(0) }
+fun TodoScheduleScreen(
+    todoItems: List<TodoItem> = emptyList(),
+    scheduleItems: List<ScheduleItem> = emptyList(),
+    onTodoCheckedChange: (String, Boolean) -> Unit = { _, _ -> }
+) {
+    var selectedTab by remember {
+        mutableIntStateOf(0)
+    }
+
+    val locale = Locale("id", "ID")
 
     val today = remember {
         SimpleDateFormat(
-            "EEEE, dd MMMM yyyy",
-            Locale("id", "ID")
-        ).format(Date())
+            "EEEE",
+            locale
+        ).format(Date()).lowercase(locale)
+    }
+
+    val todaySchedules = scheduleItems
+        .filter {
+            it.day.trim().lowercase(locale) == today
+        }
+        .sortedBy {
+            it.time
+        }
+
+    val sortedTasks = todoItems.sortedBy {
+        it.time
     }
 
     Box(
@@ -54,7 +76,7 @@ fun TodoScheduleScreen() {
             .fillMaxSize()
             .background(BgColor)
     ) {
-        // Background gradasi sampai area status bar
+        // Background header
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -71,7 +93,8 @@ fun TodoScheduleScreen() {
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // ---------- Header ----------
+
+            // HEADER
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -80,7 +103,6 @@ fun TodoScheduleScreen() {
             ) {
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Judul Aktivitas
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -88,7 +110,9 @@ fun TodoScheduleScreen() {
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(15.dp))
-                            .background(Color.White.copy(alpha = 0.22f)),
+                            .background(
+                                Color.White.copy(alpha = 0.22f)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -119,7 +143,6 @@ fun TodoScheduleScreen() {
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Tanggal hari ini
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -132,7 +155,10 @@ fun TodoScheduleScreen() {
                     )
 
                     Text(
-                        text = today.replaceFirstChar {
+                        text = SimpleDateFormat(
+                            "EEEE, dd MMMM yyyy",
+                            locale
+                        ).format(Date()).replaceFirstChar {
                             it.uppercase()
                         },
                         fontSize = 13.sp,
@@ -142,7 +168,7 @@ fun TodoScheduleScreen() {
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Tabs
+                // TAB
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,7 +202,7 @@ fun TodoScheduleScreen() {
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
-            // ---------- Content ----------
+            // CONTENT
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -187,7 +213,10 @@ fun TodoScheduleScreen() {
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+
+                // JADWAL KULIAH
                 if (selectedTab == 0 || selectedTab == 2) {
+
                     item {
                         SectionHeader(
                             title = "Jadwal Kuliah",
@@ -195,28 +224,45 @@ fun TodoScheduleScreen() {
                         )
                     }
 
-                    item {
-                        ScheduleCard(
-                            time = "08.00 - 10.30",
-                            title = "Pemrograman Aplikasi Mobile",
-                            location = "Lab Komputer 2",
-                            accentColor = RosePink
-                        )
-                    }
+                    if (todaySchedules.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Tidak ada jadwal kuliah hari ini.",
+                                color = MutedPink,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        items(
+                            count = todaySchedules.size,
+                            key = {
+                                todaySchedules[it].id
+                            }
+                        ) { index ->
 
-                    item {
-                        ScheduleCard(
-                            time = "13.00 - 14.40",
-                            title = "Basis Data",
-                            location = "Ruang F2.3",
-                            accentColor = PeachColor
-                        )
+                            val schedule = todaySchedules[index]
+
+                            ScheduleCard(
+                                time = schedule.time,
+                                title = schedule.courseName,
+                                location = schedule.room,
+                                accentColor = if (index % 2 == 0) {
+                                    RosePink
+                                } else {
+                                    PeachColor
+                                }
+                            )
+                        }
                     }
                 }
 
+                // DAFTAR TUGAS
                 if (selectedTab == 0 || selectedTab == 1) {
+
                     item {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(
+                            modifier = Modifier.height(6.dp)
+                        )
 
                         SectionHeader(
                             title = "Daftar Tugas",
@@ -224,37 +270,53 @@ fun TodoScheduleScreen() {
                         )
                     }
 
-                    item {
-                        TaskCard(
-                            title = "Laporan praktikum Basis Data",
-                            subtitle = "Tenggat 23.59",
-                            badgeText = "Tinggi",
-                            badgeBg = Color(0xFFFCE4EC),
-                            badgeColor = Color(0xFFC2185B),
-                            isChecked = false
-                        )
-                    }
+                    if (sortedTasks.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Belum ada tugas.",
+                                color = MutedPink,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else {
+                        items(
+                            count = sortedTasks.size,
+                            key = {
+                                sortedTasks[it].id
+                            }
+                        ) { index ->
 
-                    item {
-                        TaskCard(
-                            title = "Baca materi UX",
-                            subtitle = "Tenggat 20.00",
-                            badgeText = "Sedang",
-                            badgeBg = Color(0xFFFFF3DF),
-                            badgeColor = Color(0xFFE69A35),
-                            isChecked = false
-                        )
-                    }
+                            val task = sortedTasks[index]
 
-                    item {
-                        TaskCard(
-                            title = "Kirim tugas Mobile",
-                            subtitle = "Sudah diselesaikan",
-                            badgeText = "Selesai",
-                            badgeBg = Color(0xFFE8F5E9),
-                            badgeColor = Color(0xFF388E3C),
-                            isChecked = true
-                        )
+                            val completed = task.isCompleted
+
+                            TaskCard(
+                                title = task.title,
+                                subtitle = "Pukul ${task.time}",
+                                badgeText = if (completed) {
+                                    "Selesai"
+                                } else {
+                                    task.category
+                                },
+                                badgeBg = if (completed) {
+                                    Color(0xFFE8F5E9)
+                                } else {
+                                    Color(0xFFFCE4EC)
+                                },
+                                badgeColor = if (completed) {
+                                    Color(0xFF388E3C)
+                                } else {
+                                    Color(0xFFC2185B)
+                                },
+                                isChecked = completed,
+                                onCheckedChange = { checked ->
+                                    onTodoCheckedChange(
+                                        task.id,
+                                        checked
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -406,7 +468,8 @@ private fun TaskCard(
     badgeText: String,
     badgeBg: Color,
     badgeColor: Color,
-    isChecked: Boolean
+    isChecked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -426,7 +489,7 @@ private fun TaskCard(
         ) {
             Checkbox(
                 checked = isChecked,
-                onCheckedChange = {},
+                onCheckedChange = onCheckedChange,
                 colors = CheckboxDefaults.colors(
                     checkedColor = RosePink,
                     uncheckedColor = MutedPink
@@ -442,7 +505,11 @@ private fun TaskCard(
                     text = title,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isChecked) MutedPink else DarkPlum
+                    color = if (isChecked) {
+                        MutedPink
+                    } else {
+                        DarkPlum
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(5.dp))
@@ -481,6 +548,21 @@ private fun TaskCard(
 @Composable
 private fun TodoSchedulePreview() {
     MaterialTheme {
-        TodoScheduleScreen()
+        TodoScheduleScreen(
+            todoItems = listOf(
+                TodoItem("1", "Tugas Pemrograman Mobile", "10:00", "Tugas", false),
+                TodoItem("2", "Belajar Basdat", "13:00", "Belajar", true)
+            ),
+            scheduleItems = listOf(
+                ScheduleItem(
+                    "1",
+                    "Pemrograman Mobile",
+                    SimpleDateFormat("EEEE", Locale("id", "ID")).format(Date()),
+                    "08:00 - 10:00",
+                    "Lab 2"
+                )
+            ),
+            onTodoCheckedChange = { _, _ -> }
+        )
     }
 }
