@@ -284,7 +284,7 @@ fun DompetKuScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "${formatRupiah(uiState.totalBudgetUsed)} dari ${formatRupiah(uiState.totalBudgetLimit)} · Sisa ${formatRupiah(uiState.totalBudgetRemaining)}",
+                            text = "Terpakai ${formatRupiah(uiState.totalBudgetUsed)} dari ${formatRupiah(uiState.totalBudgetLimit)} · Tersisa ${formatRupiah(uiState.totalBudgetRemaining)}",
                             fontSize = 12.sp,
                             color = DompetKuColors.TextSecondary
                         )
