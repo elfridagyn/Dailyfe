@@ -3,7 +3,6 @@ package com.example.kostliv.feature.dompetku.viewmodel
 import android.net.Uri
 import java.text.SimpleDateFormat
 import java.util.Locale
-import java.util.Calendar
 import androidx.lifecycle.ViewModel
 import com.example.kostliv.feature.dompetku.model.CategoryBudgetProgress
 import com.example.kostliv.feature.dompetku.model.MonthlyBudget
@@ -500,7 +499,7 @@ class DompetKuViewModel : ViewModel() {
         val parsedDate = try {
             SimpleDateFormat(
                 "dd MMMM yyyy",
-                Locale("id", "ID")
+                Locale.forLanguageTag("id-ID")
             ).parse(date)
         } catch (e: Exception) {
             null
