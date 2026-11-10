@@ -2,6 +2,9 @@ package com.example.kostliv.navigation
 
 import android.net.Uri
 
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.kostliv.feature.reminder.ReminderNavGraph
+import com.example.kostliv.feature.reminder.ReminderViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -190,13 +193,19 @@ fun AppNavigation() {
         mutableStateOf<String?>(null)
     }
 
+    var addReminderRequest by remember {
+        mutableIntStateOf(0)
+    }
+
     // VIEWMODEL
+
 
     val authViewModel: AuthViewModel = viewModel()
     val habitViewModel: HabitViewModel = viewModel()
     val dompetKuViewModel: DompetKuViewModel = viewModel()
     val splitBillViewModel: SplitBillViewModel = viewModel()
     val journalViewModel: JournalViewModel = viewModel()
+    val reminderViewModel: ReminderViewModel = viewModel()
 
     val authUiState by authViewModel.uiState.collectAsState()
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
@@ -365,6 +374,11 @@ fun AppNavigation() {
             label = "Tulis"
         )
 
+        "reminder" -> BottomAction(
+            icon = Icons.Outlined.Add,
+            label = "Tambah Pengingat"
+        )
+
         else -> BottomAction(
             icon = Icons.Outlined.Add,
             label = "Tambah"
@@ -419,10 +433,14 @@ fun AppNavigation() {
                                 currentTab = "finance"
                             }
 
+                            "reminder" -> {
+                                addReminderRequest++
+                            }
+
                             "splitbill" -> currentScreen = "splitbill_scan"
                             "journal" -> currentScreen = "journal_form"
                             "todo" -> currentScreen = "todo_form"
-                            "reminder" -> currentScreen = "reminder_form"
+
                         }
                     }
                 )
@@ -1233,6 +1251,26 @@ fun AppNavigation() {
                                         }
                                     }
                                 }
+                            )
+                        }
+
+                        // REMINDER
+
+                        // REMINDER
+
+                        "reminder" -> {
+
+                            ReminderNavGraph(
+                                onExit = {
+                                    currentScreen = "home"
+                                    currentTab = "home"
+                                },
+
+                                showAddButton = false,
+
+                                addReminderRequest = addReminderRequest,
+
+                                viewModel = reminderViewModel
                             )
                         }
 
