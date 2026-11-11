@@ -1,6 +1,7 @@
 
 package com.example.kostliv.feature.auth
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,7 +102,9 @@ private fun AuthLogo(
     Image(
         painter = painterResource(id = R.drawable.logo_dailyfe),
         contentDescription = "Dailyfe Logo",
-        modifier = Modifier.size(size)
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(24.dp))
     )
 }
 
@@ -290,7 +293,7 @@ fun SplashScreen(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AuthLogo(size = 100.dp)
+            AuthLogo(size = 80.dp)
 
             Spacer(modifier = Modifier.height(20.dp))
 
