@@ -32,6 +32,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
+import com.example.kostliv.feature.dompetku.components.RealCalendarDatePickerDialog
+import java.util.Calendar
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -126,7 +129,7 @@ private class ManualSplitState(
     private var nextId = 0L
 
     var title by mutableStateOf(
-        initialResult?.title ?: "Makan Siang"
+        initialResult?.title ?: ""
     )
 
     var totalDigits by mutableStateOf(
@@ -283,7 +286,35 @@ fun CalculateManualScreen(
         )
     }
 
-    val displayedDate = initialResult?.date ?: date
+    var selectedDate by remember {
+        mutableStateOf(initialResult?.date ?: date)
+    }
+
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+
+    if (showDatePickerDialog) {
+        val cal = Calendar.getInstance().apply {
+            try {
+                val parsed = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("id-ID")).parse(selectedDate)
+                if (parsed != null) time = parsed
+            } catch (_: Exception) {}
+        }
+
+        RealCalendarDatePickerDialog(
+            initialDay = cal.get(Calendar.DAY_OF_MONTH),
+            initialMonth = cal.get(Calendar.MONTH) + 1,
+            initialYear = cal.get(Calendar.YEAR),
+            titleText = null,
+            onDismiss = { showDatePickerDialog = false },
+            onConfirm = { day, month, year ->
+                val newCal = Calendar.getInstance().apply {
+                    set(year, month - 1, day)
+                }
+                selectedDate = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("id-ID")).format(newCal.time)
+                showDatePickerDialog = false
+            }
+        )
+    }
 
     var showAddDialog by remember {
         mutableStateOf(false)
@@ -365,7 +396,8 @@ fun CalculateManualScreen(
                     onTitleChange = {
                         state.title = it.take(40)
                     },
-                    date = displayedDate,
+                    date = selectedDate,
+                    onDateClick = { showDatePickerDialog = true },
                     amountDigits = state.totalDigits,
                     onAmountChange = {
                         state.totalDigits = it
@@ -461,7 +493,7 @@ fun CalculateManualScreen(
                     onConfirm(
                         ManualSplitResult(
                             title = state.title.trim(),
-                            date = displayedDate,
+                            date = selectedDate,
                             totalAmount = state.totalAmount,
                             shares = state.members.mapIndexed { index, member ->
                                 ManualSplitShare(
@@ -560,6 +592,7 @@ private fun BillFormCard(
     title: String,
     onTitleChange: (String) -> Unit,
     date: String,
+    onDateClick: () -> Unit,
     amountDigits: String,
     onAmountChange: (String) -> Unit
 ) {
@@ -582,7 +615,7 @@ private fun BillFormCard(
                 PlainTextField(
                     value = title,
                     onValueChange = onTitleChange,
-                    placeholder = "Contoh: Makan Siang",
+                    placeholder = "Nama Tagihan",
                     textStyle = TextStyle(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -596,12 +629,29 @@ private fun BillFormCard(
             }
 
             FormField(label = "TANGGAL") {
-                Text(
-                    text = date,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkPlum
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFFFF0F5))
+                        .clickable(onClick = onDateClick)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = date,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkPlum
+                    )
+                    Icon(
+                        imageVector = Icons.Default.DateRange,
+                        contentDescription = "Pilih Tanggal",
+                        tint = RosePink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             FormField(label = "Jumlah tagihan") {

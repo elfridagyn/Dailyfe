@@ -1,58 +1,113 @@
 package com.example.kostliv.feature.splitbill.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.kostliv.data.remote.SupabaseClient
 import com.example.kostliv.feature.splitbill.model.SplitBill
+import com.example.kostliv.feature.splitbill.model.SplitBillEntity
 import com.example.kostliv.feature.splitbill.model.SplitBillItem
 import com.example.kostliv.feature.splitbill.model.SplitBillParticipant
+import com.example.kostliv.feature.splitbill.model.SplitBillParticipantEntity
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class SplitBillUiState(
     val splitBills: List<SplitBill> = emptyList(),
     val currentBill: SplitBill? = null,
-    val selectedMethod: String = "manual"
+    val selectedMethod: String = "manual",
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 )
 
 class SplitBillViewModel : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        SplitBillUiState(
-            splitBills = dummySplitBills()
-        )
-    )
+    private val supabase = SupabaseClient.client
 
+    private val _uiState = MutableStateFlow(SplitBillUiState())
     val uiState: StateFlow<SplitBillUiState> = _uiState.asStateFlow()
 
-    companion object {
-        private fun dummySplitBills(): List<SplitBill> {
-            return listOf(
-                SplitBill(
-                    id = "1",
-                    title = "Makan Bersama",
-                    date = "02 November 2026",
-                    totalAmount = 60000.0,
-                    participants = listOf(
+    init {
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(500) // Tunggu sesi auth Supabase pulih
+            fetchSplitBills()
+        }
+    }
+
+    fun fetchSplitBills() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            try {
+                val userId = supabase.auth.currentUserOrNull()?.id
+                val billEntities = if (userId != null) {
+                    supabase.from("split_bills").select {
+                        filter {
+                            eq("user_id", userId)
+                        }
+                    }.decodeList<SplitBillEntity>()
+                } else {
+                    emptyList<SplitBillEntity>()
+                }
+
+                val billIds = billEntities.map { it.id }
+
+                val participantEntities = try {
+                    supabase.from("split_bill_participants").select().decodeList<SplitBillParticipantEntity>()
+                } catch (_: Exception) {
+                    emptyList<SplitBillParticipantEntity>()
+                }.filter { it.splitBillId in billIds }
+
+                val itemEntities = try {
+                    supabase.from("split_bill_items").select().decodeList<com.example.kostliv.feature.splitbill.model.SplitBillItemEntity>()
+                } catch (_: Exception) {
+                    emptyList<com.example.kostliv.feature.splitbill.model.SplitBillItemEntity>()
+                }.filter { it.splitBillId in billIds }
+
+                val participantsMap = participantEntities.groupBy { it.splitBillId }
+                val itemsMap = itemEntities.groupBy { it.splitBillId }
+
+                val bills = billEntities.map { billEntity ->
+                    val participantsForBill = participantsMap[billEntity.id]?.map { p ->
                         SplitBillParticipant(
-                            id = "p1",
-                            name = "Intan",
-                            amount = 25000.0,
-                            isPaid = true
-                        ),
-                        SplitBillParticipant(
-                            id = "p2",
-                            name = "Sarah",
-                            amount = 25000.0,
-                            isPaid = true
-                        ),
-                        SplitBillParticipant(
-                            id = "p3",
-                            name = "Elfrida",
-                            amount = 10000.0
+                            id = p.id,
+                            name = p.name,
+                            amount = p.amount,
+                            isPaid = p.isPaid
                         )
+                    } ?: emptyList()
+
+                    val itemsForBill = itemsMap[billEntity.id]?.map { i ->
+                        SplitBillItem(
+                            id = i.id,
+                            name = i.name,
+                            price = i.price
+                        )
+                    } ?: emptyList()
+
+                    SplitBill(
+                        id = billEntity.id,
+                        title = billEntity.title,
+                        date = billEntity.billDate,
+                        totalAmount = billEntity.totalAmount,
+                        participants = participantsForBill,
+                        items = itemsForBill,
+                        isSettled = participantsForBill.isNotEmpty() && participantsForBill.all { it.isPaid }
                     )
+                }
+
+                _uiState.value = _uiState.value.copy(
+                    splitBills = bills,
+                    isLoading = false
                 )
-            )
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = "Gagal memuat: ${e.message}"
+                )
+            }
         }
     }
 
@@ -208,6 +263,8 @@ class SplitBillViewModel : ViewModel() {
         )
 
         updateBillInHistory(updatedBill)
+
+        saveBillToSupabase(updatedBill)
     }
 
     fun updateCurrentBill(bill: SplitBill) {
@@ -215,7 +272,8 @@ class SplitBillViewModel : ViewModel() {
             currentBill = bill
         )
     }
-    // Menyimpan transaksi ke riwayat
+
+    // Menyimpan transaksi ke riwayat & Supabase
     fun saveBill() {
         val bill = _uiState.value.currentBill ?: return
 
@@ -225,6 +283,52 @@ class SplitBillViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(
             splitBills = updatedList
         )
+
+        saveBillToSupabase(bill)
+    }
+
+    private fun saveBillToSupabase(bill: SplitBill) {
+        viewModelScope.launch {
+            try {
+                val userId = supabase.auth.currentUserOrNull()?.id
+
+                val billEntity = SplitBillEntity(
+                    id = bill.id,
+                    userId = userId,
+                    title = bill.title,
+                    totalAmount = bill.totalAmount,
+                    billDate = bill.date,
+                    notes = ""
+                )
+
+                supabase.from("split_bills").upsert(billEntity)
+
+                for (participant in bill.participants) {
+                    val participantEntity = SplitBillParticipantEntity(
+                        id = participant.id.ifBlank { System.currentTimeMillis().toString() + "_" + participant.name },
+                        splitBillId = bill.id,
+                        userId = userId,
+                        name = participant.name,
+                        amount = participant.amount,
+                        isPaid = participant.isPaid
+                    )
+                    supabase.from("split_bill_participants").upsert(participantEntity)
+                }
+
+                for (item in bill.items) {
+                    val itemEntity = com.example.kostliv.feature.splitbill.model.SplitBillItemEntity(
+                        id = item.id.ifBlank { System.currentTimeMillis().toString() + "_" + item.name },
+                        splitBillId = bill.id,
+                        name = item.name,
+                        price = item.price,
+                        quantity = 1
+                    )
+                    supabase.from("split_bill_items").upsert(itemEntity)
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(errorMessage = "Gagal simpan ke Supabase: ${e.message}")
+            }
+        }
     }
 
     // Menghapus transaksi
@@ -239,6 +343,28 @@ class SplitBillViewModel : ViewModel() {
                 _uiState.value.currentBill
             }
         )
+
+        viewModelScope.launch {
+            try {
+                supabase.from("split_bill_items").delete {
+                    filter {
+                        eq("split_bill_id", billId)
+                    }
+                }
+                supabase.from("split_bill_participants").delete {
+                    filter {
+                        eq("split_bill_id", billId)
+                    }
+                }
+                supabase.from("split_bills").delete {
+                    filter {
+                        eq("id", billId)
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(errorMessage = "Gagal hapus: ${e.message}")
+            }
+        }
     }
 
     // Membuka detail transaksi
@@ -263,12 +389,22 @@ class SplitBillViewModel : ViewModel() {
             currentBill = null
         )
     }
+
+    fun clearBills() {
+        _uiState.value = SplitBillUiState()
+    }
+
     fun saveNewSplitBill(
         title: String,
         date: String,
-        participants: List<SplitBillParticipant>
+        participants: List<SplitBillParticipant>,
+        items: List<SplitBillItem> = emptyList()
     ) {
-        val total = participants.sumOf { it.amount }
+        val total = if (items.isNotEmpty()) {
+            items.sumOf { it.price }
+        } else {
+            participants.sumOf { it.amount }
+        }
 
         val bill = SplitBill(
             id = System.currentTimeMillis().toString(),
@@ -276,6 +412,7 @@ class SplitBillViewModel : ViewModel() {
             date = date,
             totalAmount = total,
             participants = participants,
+            items = items,
             isSettled = participants.isNotEmpty() &&
                     participants.all { it.isPaid }
         )
@@ -284,5 +421,7 @@ class SplitBillViewModel : ViewModel() {
             currentBill = bill,
             splitBills = listOf(bill) + _uiState.value.splitBills
         )
+
+        saveBillToSupabase(bill)
     }
 }

@@ -1,5 +1,8 @@
 package com.example.kostliv.feature.splitbill.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class SplitBillParticipant(
     val id: String,
     val name: String,

@@ -575,3 +575,132 @@ fun ResetSentScreen(
         }
     }
 }
+
+// ---------------- REGISTER SENT SCREEN (VERIFIKASI EMAIL) ----------------
+
+@Composable
+fun RegisterSentScreen(
+    email: String,
+    onBackToLogin: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuthBackground)
+    ) {
+        AuthHeader(onBackClick = onBackToLogin)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        ) {
+            Spacer(modifier = Modifier.height(48.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(
+                        Color(0xFFFFE3EA),
+                        RoundedCornerShape(20.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MailOutline,
+                    contentDescription = null,
+                    tint = AuthRose,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = "Pendaftaran Berhasil!",
+                color = AuthDark,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Kami telah mengirimkan email verifikasi untuk mengaktifkan akunmu ke:",
+                color = AuthMuted,
+                fontSize = 13.sp,
+                lineHeight = 21.sp
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = email,
+                color = AuthRose,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Silahkan periksa kotak masuk emailmu dan klik tautan verifikasi sebelum masuk. Jika tidak menemukannya, cek juga folder spam.",
+                color = AuthMuted,
+                fontSize = 12.sp,
+                lineHeight = 20.sp
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            AuthGradientButton(
+                text = "Buka Aplikasi Email",
+                onClick = {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+                        addCategory(android.content.Intent.CATEGORY_APP_EMAIL)
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: Exception) {
+                        try {
+                            val mailtoIntent = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:"))
+                            context.startActivity(mailtoIntent)
+                        } catch (ex: Exception) {
+                            // ignore
+                        }
+                    }
+                }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onBackToLogin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White
+                ),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AuthBorder)
+            ) {
+                Text(
+                    text = "Kembali ke Login",
+                    color = AuthDark,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
+        }
+    }
+}

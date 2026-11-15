@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
+import com.example.kostliv.feature.splitbill.model.SplitBillItem
 import com.example.kostliv.feature.splitbill.model.SplitBillParticipant
 import com.example.kostliv.feature.splitbill.viewmodel.SplitBillViewModel
 import java.text.SimpleDateFormat
@@ -151,8 +152,9 @@ fun SplitBillNavHost(
         SplitBillRoute.Scan -> {
             ScanReceiptScreen(
                 onBackClick = { back() },
-                onImageSelected = { uri ->
+                onReceiptScanned = { uri, scannedData ->
                     selectedReceiptUri = uri
+                    receiptData = scannedData
                     navigate(SplitBillRoute.Review)
                 }
             )
@@ -265,8 +267,8 @@ fun SplitBillNavHost(
                 payer = detailPayer,
                 memberTotals = detailTotals,
                 paidMembers = detailPaidMembers,
-                title = existingBill?.title ?: manualSplitResult?.title ?: "Makan Bersama",
-                date = existingBill?.date ?: manualSplitResult?.date ?: "2 November 2026",
+                title = existingBill?.title ?: manualSplitResult?.title?.takeIf { it.isNotBlank() } ?: "Split Bill",
+                date = existingBill?.date ?: manualSplitResult?.date ?: SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("id-ID")).format(Date()),
                 onBackClick = { back() },
                 onDeleteClick = {
                     val billId = splitBillUiState.currentBill?.id
@@ -305,14 +307,26 @@ fun SplitBillNavHost(
                                 isPaid = name in paidMembers || name == selectedPayer
                             )
                         }
-                        val title = manualSplitResult?.title ?: "Makan Bersama"
-                        val date = manualSplitResult?.date
-                            ?: SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(Date())
+                        val title = manualSplitResult?.title ?: receiptData.title
+                        val date = manualSplitResult?.date ?: receiptData.date
+                        val items = if (manualSplitResult != null) {
+                            emptyList()
+                        } else {
+                            receiptData.items.map { receiptItem ->
+                                SplitBillItem(
+                                    id = receiptItem.id.toString(),
+                                    name = receiptItem.name,
+                                    price = receiptItem.price.toDouble(),
+                                    selectedParticipantIds = emptySet()
+                                )
+                            }
+                        }
 
                         splitBillViewModel.saveNewSplitBill(
                             title = title,
                             date = date,
-                            participants = participants
+                            participants = participants,
+                            items = items
                         )
 
                         val savedBill = splitBillViewModel.uiState.value.currentBill

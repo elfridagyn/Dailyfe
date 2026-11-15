@@ -588,7 +588,8 @@ fun RealCalendarDatePickerDialog(
     initialMonth: Int,
     initialYear: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int, Int, Int) -> Unit
+    onConfirm: (Int, Int, Int) -> Unit,
+    titleText: String? = "Pilih Tanggal Transaksi"
 ) {
     var displayedMonth by remember { mutableIntStateOf(initialMonth.coerceIn(1, 12)) }
     var displayedYear by remember { mutableIntStateOf(initialYear) }
@@ -614,13 +615,15 @@ fun RealCalendarDatePickerDialog(
         containerColor = Color.White,
         title = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Pilih Tanggal Transaksi",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DompetKuColors.TextPrimary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                if (titleText != null) {
+                    Text(
+                        text = titleText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DompetKuColors.TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 // Month & Year Navigation Bar
                 Row(
                     modifier = Modifier
