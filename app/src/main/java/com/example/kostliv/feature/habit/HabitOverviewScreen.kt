@@ -1,23 +1,24 @@
-
 package com.example.kostliv.feature.habit
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,13 +28,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-// ------------------- COLOR PALETTE -------------------
+// ------------------- COLOR PALETTE & CONSTANTS -------------------
 
 val RosePink = Color(0xFFE98FA8)
 val Peach = Color(0xFFF4A58A)
@@ -41,6 +50,30 @@ val LightPeach = Color(0xFFFCE0D5)
 val BackgroundColor = Color(0xFFFFF7F5)
 val DarkPlum = Color(0xFF493B45)
 val MutedPink = Color(0xFFB99DA5)
+
+private val VerticalHeaderBrush = Brush.verticalGradient(colors = listOf(RosePink, Peach))
+private val HorizontalButtonBrush = Brush.horizontalGradient(colors = listOf(RosePink, Peach))
+
+private val HabitColorOptions = listOf(
+    Color(0xFFE98FA8),
+    Color(0xFFF4A58A),
+    Color(0xFF81C784),
+    Color(0xFF64B5F6),
+    Color(0xFFBA68C8)
+)
+
+private val DayChipOptions = listOf(
+    DayOfWeek.MONDAY to "Sen",
+    DayOfWeek.TUESDAY to "Sel",
+    DayOfWeek.WEDNESDAY to "Rab",
+    DayOfWeek.THURSDAY to "Kam",
+    DayOfWeek.FRIDAY to "Jum",
+    DayOfWeek.SATURDAY to "Sab",
+    DayOfWeek.SUNDAY to "Min"
+)
+
+private const val ContentTypeDay = "day"
+private const val ContentTypeHabit = "habit"
 
 // ------------------- HEADER BACKGROUND -------------------
 
@@ -56,11 +89,7 @@ private fun HabitHeaderBackground(height: Dp) {
                     bottomEnd = 32.dp
                 )
             )
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(RosePink, Peach)
-                )
-            )
+            .background(brush = VerticalHeaderBrush)
     )
 }
 
@@ -68,20 +97,41 @@ private fun HabitHeaderBackground(height: Dp) {
 
 @Composable
 fun HabitOverviewScreen(
-    viewModel: HabitViewModel = remember { HabitViewModel() }
+    viewModel: HabitViewModel = viewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     when (uiState.currentScreen) {
         HabitScreenType.OVERVIEW ->
-            HabitOverviewContent(viewModel, uiState)
+            HabitOverviewContent(
+                uiState = uiState,
+                onSelectDate = viewModel::selectDate,
+                onPreviousWeek = viewModel::previousWeek,
+                onNextWeek = viewModel::nextWeek,
+                onSelectHabit = viewModel::selectHabitForDetail,
+                onToggleCheck = { habitId ->
+                    viewModel.toggleCheckHabit(habitId, uiState.selectedDate)
+                }
+            )
 
         HabitScreenType.DETAIL ->
-            HabitDetailContent(viewModel, uiState)
+            HabitDetailContent(
+                uiState = uiState,
+                onBackClick = viewModel::navigateBackToOverview,
+                onEditClick = viewModel::openEditForm,
+                onDeleteClick = viewModel::deleteHabit,
+                onToggleDate = { habitId, date ->
+                    viewModel.toggleCheckHabit(habitId, date)
+                }
+            )
 
         HabitScreenType.FORM_ADD,
         HabitScreenType.FORM_EDIT ->
-            HabitFormContent(viewModel, uiState)
+            HabitFormContent(
+                uiState = uiState,
+                onBackClick = viewModel::navigateBackToOverview,
+                onSaveClick = viewModel::saveHabit
+            )
     }
 }
 
@@ -89,33 +139,33 @@ fun HabitOverviewScreen(
 
 @Composable
 private fun HabitOverviewContent(
-    viewModel: HabitViewModel,
-    uiState: HabitUiState
+    uiState: HabitUiState,
+    onSelectDate: (LocalDate) -> Unit,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    onSelectHabit: (HabitItem) -> Unit,
+    onToggleCheck: (String) -> Unit
 ) {
-    val progressPercentage = if (uiState.totalCount > 0) {
-        (
-                uiState.completedCount.toFloat() /
-                        uiState.totalCount.toFloat() * 100
-                ).toInt()
-    } else {
-        0
+    val progressPercentage = remember(uiState.completedCount, uiState.totalCount) {
+        if (uiState.totalCount > 0) {
+            (uiState.completedCount.toFloat() / uiState.totalCount.toFloat() * 100).toInt()
+        } else {
+            0
+        }
     }
 
-    val progress = if (uiState.totalCount > 0) {
-        uiState.completedCount.toFloat() / uiState.totalCount.toFloat()
-    } else {
-        0f
+    val progress = remember(uiState.completedCount, uiState.totalCount) {
+        if (uiState.totalCount > 0) {
+            uiState.completedCount.toFloat() / uiState.totalCount.toFloat()
+        } else {
+            0f
+        }
     }
 
-    val days = listOf(
-        DaySelector("Sen", "2"),
-        DaySelector("Sel", "3"),
-        DaySelector("Rab", "4"),
-        DaySelector("Kam", "5"),
-        DaySelector("Jum", "6"),
-        DaySelector("Sab", "7"),
-        DaySelector("Min", "8")
-    )
+    val selectedDateFormatted = remember(uiState.selectedDate) {
+        val formatter = DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.forLanguageTag("id-ID"))
+        uiState.selectedDate.format(formatter)
+    }
 
     Box(
         modifier = Modifier
@@ -149,7 +199,7 @@ private fun HabitOverviewContent(
                         )
 
                         Text(
-                            text = "Target Hari Ini",
+                            text = if (uiState.selectedDate == LocalDate.now()) "Target Hari Ini" else "Target Harian",
                             color = Color.White,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
@@ -196,14 +246,55 @@ private fun HabitOverviewContent(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // MINGGU INI
-            Text(
-                text = "Minggu Ini",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = DarkPlum,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
+            // NAVIGASI MINGGUAN
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = uiState.weekRangeLabel,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkPlum
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(role = Role.Button, onClick = onPreviousWeek),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronLeft,
+                            contentDescription = "Minggu Sebelumnya",
+                            tint = RosePink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(role = Role.Button, onClick = onNextWeek),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Minggu Berikutnya",
+                            tint = RosePink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -211,66 +302,25 @@ private fun HabitOverviewContent(
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(days) { day ->
-                    val isSelected =
-                        uiState.selectedDateNumber == day.dateNumber
-
-                    val bgColor =
-                        if (isSelected) DarkPlum else Color.White
-
-                    val textColor =
-                        if (isSelected) Color.White else DarkPlum
-
-                    val subTextColor =
-                        if (isSelected) LightPeach else MutedPink
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = bgColor
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(
-                            defaultElevation = if (isSelected) 4.dp else 1.dp
-                        ),
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(68.dp)
-                            .clickable {
-                                viewModel.selectDay(day.dateNumber)
-                            }
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = day.dayName,
-                                fontSize = 11.sp,
-                                color = subTextColor,
-                                fontWeight = FontWeight.Medium
-                            )
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            Text(
-                                text = day.dateNumber,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textColor
-                            )
-                        }
-                    }
+                items(
+                    items = uiState.weekDays,
+                    key = { it.date.toString() },
+                    contentType = { ContentTypeDay }
+                ) { day ->
+                    DaySelectorCard(
+                        day = day,
+                        isSelected = uiState.selectedDate == day.date,
+                        isToday = day.date == LocalDate.now(),
+                        onSelectDate = onSelectDate
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // DAFTAR KEBIASAAN (TANPA TOMBOL TAMBAH)
+            // DAFTAR KEBIASAAN SESUAI HARI YANG DIPILIH
             Text(
-                text = "Daftar Kebiasaan (Tanggal ${uiState.selectedDateNumber})",
+                text = "Kebiasaan ($selectedDateFormatted)",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = DarkPlum,
@@ -286,120 +336,51 @@ private fun HabitOverviewContent(
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
-                    bottom = 100.dp
+                    bottom = 120.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(uiState.habits) { habit ->
-                    val itemColor = Color(habit.colorInt)
-
-                    val checkBgColor by animateColorAsState(
-                        targetValue = if (habit.isCompletedToday) {
-                            itemColor
-                        } else {
-                            itemColor.copy(alpha = 0.35f)
-                        },
-                        animationSpec = spring(),
-                        label = "checkColor"
-                    )
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(20.dp),
-                        elevation = CardDefaults.cardElevation(
-                            defaultElevation = 2.dp
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.selectHabitForDetail(habit)
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                if (uiState.visibleHabits.isEmpty()) {
+                    item(key = "empty_habit") {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(checkBgColor)
-                                    .clickable {
-                                        viewModel.toggleCheckHabit(habit.id)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (habit.isCompletedToday) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(16.dp))
-
                             Column(
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = habit.title,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (habit.isCompletedToday) {
-                                        MutedPink
-                                    } else {
-                                        DarkPlum
-                                    },
-                                    fontSize = 15.sp,
-                                    textDecoration = if (habit.isCompletedToday) {
-                                        TextDecoration.LineThrough
-                                    } else {
-                                        TextDecoration.None
-                                    }
+                                    text = "Tidak ada jadwal kebiasaan di hari ini",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DarkPlum
                                 )
-
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = habit.frequencyText,
+                                    text = "Tekan tombol + di bawah untuk menambah kebiasaan baru.",
+                                    fontSize = 12.sp,
                                     color = MutedPink,
-                                    fontSize = 12.sp
+                                    textAlign = TextAlign.Center
                                 )
-                            }
-
-                            Surface(
-                                color = LightPeach.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(
-                                        horizontal = 10.dp,
-                                        vertical = 6.dp
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocalFireDepartment,
-                                        contentDescription = null,
-                                        tint = Peach,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-
-                                    Spacer(modifier = Modifier.width(4.dp))
-
-                                    Text(
-                                        text = "${habit.streakDays} hari",
-                                        color = DarkPlum,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
                         }
+                    }
+                } else {
+                    items(
+                        items = uiState.visibleHabits,
+                        key = { it.id },
+                        contentType = { ContentTypeHabit }
+                    ) { habit ->
+                        HabitItemCard(
+                            habit = habit,
+                            selectedDate = uiState.selectedDate,
+                            onSelectHabit = onSelectHabit,
+                            onToggleCheck = onToggleCheck
+                        )
                     }
                 }
             }
@@ -407,21 +388,216 @@ private fun HabitOverviewContent(
     }
 }
 
-// ------------------- 2. DETAIL SCREEN -------------------
+@Composable
+private fun DaySelectorCard(
+    day: DaySelector,
+    isSelected: Boolean,
+    isToday: Boolean,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    val bgColor = if (isSelected) DarkPlum else Color.White
+    val textColor = if (isSelected) Color.White else DarkPlum
+    val subTextColor = if (isSelected) LightPeach else MutedPink
+
+    Card(
+        onClick = { onSelectDate(day.date) },
+        colors = CardDefaults.cardColors(containerColor = bgColor),
+        shape = RoundedCornerShape(16.dp),
+        border = if (isToday && !isSelected) BorderStroke(1.5.dp, RosePink) else null,
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (isSelected) 4.dp else 1.dp
+        ),
+        modifier = Modifier
+            .width(52.dp)
+            .height(68.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = day.dayName,
+                fontSize = 11.sp,
+                color = subTextColor,
+                fontWeight = FontWeight.Medium
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = day.dateNumber,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = textColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun HabitItemCard(
+    habit: HabitItem,
+    selectedDate: LocalDate,
+    onSelectHabit: (HabitItem) -> Unit,
+    onToggleCheck: (String) -> Unit
+) {
+    val isCompleted = habit.isCompletedOn(selectedDate)
+    val streakDays = remember(habit.completedDates) { habit.calculateCurrentStreak() }
+    val itemColor = remember(habit.colorInt) { Color(habit.colorInt) }
+
+    val checkBgColor by animateColorAsState(
+        targetValue = if (isCompleted) {
+            itemColor
+        } else {
+            itemColor.copy(alpha = 0.35f)
+        },
+        animationSpec = spring(),
+        label = "checkColor"
+    )
+
+    Card(
+        onClick = { onSelectHabit(habit) },
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(checkBgColor)
+                    .clickable(role = Role.Checkbox) {
+                        onToggleCheck(habit.id)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (isCompleted) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selesai",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = habit.title,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isCompleted) MutedPink else DarkPlum,
+                    fontSize = 15.sp,
+                    textDecoration = if (isCompleted) {
+                        TextDecoration.LineThrough
+                    } else {
+                        TextDecoration.None
+                    }
+                )
+
+                Text(
+                    text = "${habit.frequencyText} • ${habit.targetText}",
+                    color = MutedPink,
+                    fontSize = 12.sp
+                )
+            }
+
+            Surface(
+                color = LightPeach.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(
+                        horizontal = 10.dp,
+                        vertical = 6.dp
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = Peach,
+                        modifier = Modifier.size(14.dp)
+                    )
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    Text(
+                        text = "$streakDays hari",
+                        color = DarkPlum,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ------------------- 2. DETAIL SCREEN (KALENDER RATA SENIN-MINGGU) -------------------
 
 @Composable
 private fun HabitDetailContent(
-    viewModel: HabitViewModel,
-    uiState: HabitUiState
+    uiState: HabitUiState,
+    onBackClick: () -> Unit,
+    onEditClick: (HabitItem) -> Unit,
+    onDeleteClick: (String) -> Unit,
+    onToggleDate: (String, LocalDate) -> Unit
 ) {
     val habit = uiState.selectedHabit ?: return
+    val today = remember { LocalDate.now() }
+
+    val currentStreak = remember(habit.completedDates) { habit.calculateCurrentStreak(today) }
+    val longestStreak = remember(habit.completedDates) { habit.calculateLongestStreak() }
+
+    val weeklyStats = remember(habit.completedDates, habit.selectedDays, uiState.currentWeekStart) {
+        val weekDates = (0L..6L).map { uiState.currentWeekStart.plusDays(it) }
+        val scheduledInWeek = weekDates.filter { habit.isScheduledFor(it) }
+        val completedInWeek = scheduledInWeek.count { habit.isCompletedOn(it) }
+        val targetWeek = scheduledInWeek.size.coerceAtLeast(1)
+        "$completedInWeek/$targetWeek"
+    }
+
+    val monthlyPercentage = remember(habit.completedDates, habit.selectedDays, today) {
+        val firstDayOfMonth = today.withDayOfMonth(1)
+        var scheduledCount = 0
+        var completedCount = 0
+        var cursor = firstDayOfMonth
+        while (!cursor.isAfter(today)) {
+            if (habit.isScheduledFor(cursor)) {
+                scheduledCount++
+                if (habit.isCompletedOn(cursor)) completedCount++
+            }
+            cursor = cursor.plusDays(1)
+        }
+        if (scheduledCount > 0) (completedCount * 100) / scheduledCount else 0
+    }
+
+    // Grid 28 hari dimulai dari hari Senin 3 minggu lalu agar kolom 1-7 selalu sejajar Sen-Min
+    val calendarGridDates = remember(today) {
+        val startMonday = today.with(DayOfWeek.MONDAY).minusWeeks(3)
+        (0L..27L).map { startMonday.plusDays(it) }
+    }
+
+    val habitColor = remember(habit.colorInt) { Color(habit.colorInt) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(BackgroundColor)
     ) {
-        HabitHeaderBackground(height = 250.dp)
+        HabitHeaderBackground(height = 240.dp)
 
         Column(
             modifier = Modifier.fillMaxSize()
@@ -435,16 +611,12 @@ private fun HabitDetailContent(
                         start = 20.dp,
                         end = 20.dp,
                         top = 12.dp,
-                        bottom = 24.dp
+                        bottom = 20.dp
                     )
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
-                        onClick = {
-                            viewModel.navigateBackToOverview()
-                        },
+                        onClick = onBackClick,
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
@@ -459,15 +631,22 @@ private fun HabitDetailContent(
 
                     Spacer(modifier = Modifier.width(14.dp))
 
-                    Text(
-                        text = habit.title,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Column {
+                        Text(
+                            text = habit.title,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "${habit.frequencyText} • ${habit.targetText}",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
                     text = "Streak saat ini",
@@ -475,19 +654,15 @@ private fun HabitDetailContent(
                     color = Color.White.copy(alpha = 0.9f)
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
-
                 Text(
-                    text = "${habit.streakDays} hari",
-                    fontSize = 36.sp,
+                    text = "$currentStreak hari",
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
-
                 Text(
-                    text = "Streak terpanjang: 12 hari",
+                    text = "Streak terpanjang: $longestStreak hari",
                     fontSize = 13.sp,
                     color = Color.White.copy(alpha = 0.9f)
                 )
@@ -499,7 +674,7 @@ private fun HabitDetailContent(
                     .fillMaxSize()
                     .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -507,19 +682,17 @@ private fun HabitDetailContent(
                 ) {
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
                         shape = RoundedCornerShape(18.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "6/7",
+                                text = weeklyStats,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = DarkPlum
@@ -535,19 +708,17 @@ private fun HabitDetailContent(
 
                     Card(
                         modifier = Modifier.weight(1f),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
                         shape = RoundedCornerShape(18.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "86%",
+                                text = "$monthlyPercentage%",
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = DarkPlum
@@ -562,34 +733,96 @@ private fun HabitDetailContent(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                Text(
-                    text = "Riwayat 4 Minggu",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkPlum
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Riwayat 4 Minggu",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkPlum
+                    )
+                    Text(
+                        text = "Ketuk kotak untuk ubah status",
+                        fontSize = 11.sp,
+                        color = MutedPink
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Header Hari (Sen - Min)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DayChipOptions.forEach { (_, shortLabel) ->
+                        Text(
+                            text = shortLabel,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MutedPink
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(7),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.height(200.dp)
+                    modifier = Modifier.height(180.dp)
                 ) {
-                    items(28) { index ->
-                        val isFilled = index % 3 != 0
+                    items(
+                        count = calendarGridDates.size,
+                        key = { calendarGridDates[it].toString() }
+                    ) { index ->
+                        val date = calendarGridDates[index]
+                        val isFuture = date.isAfter(today)
+                        val isFilled = !isFuture && habit.isCompletedOn(date)
+                        val isTodayCell = date == today
 
                         Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
-                                    if (isFilled) RosePink else LightPeach
+                                    when {
+                                        isFuture -> LightPeach.copy(alpha = 0.35f)
+                                        isFilled -> habitColor
+                                        else -> LightPeach
+                                    }
                                 )
-                        )
+                                .then(
+                                    if (isTodayCell) {
+                                        Modifier.border(1.5.dp, DarkPlum, RoundedCornerShape(8.dp))
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable(enabled = !isFuture) {
+                                    onToggleDate(habit.id, date)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = date.dayOfMonth.toString(),
+                                fontSize = 10.sp,
+                                fontWeight = if (isTodayCell) FontWeight.Bold else FontWeight.Medium,
+                                color = when {
+                                    isFuture -> MutedPink.copy(alpha = 0.6f)
+                                    isFilled -> Color.White
+                                    else -> DarkPlum.copy(alpha = 0.7f)
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -598,19 +831,15 @@ private fun HabitDetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 20.dp),
+                        .padding(bottom = 110.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
-                        onClick = {
-                            viewModel.openEditForm(habit)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RosePink
-                        ),
+                        onClick = { onEditClick(habit) },
+                        colors = ButtonDefaults.buttonColors(containerColor = RosePink),
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp),
+                            .height(48.dp),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
@@ -621,12 +850,10 @@ private fun HabitDetailContent(
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            viewModel.deleteHabit(habit.id)
-                        },
+                        onClick = { onDeleteClick(habit.id) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp),
+                            .height(48.dp),
                         shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, RosePink)
                     ) {
@@ -646,8 +873,9 @@ private fun HabitDetailContent(
 
 @Composable
 private fun HabitFormContent(
-    viewModel: HabitViewModel,
-    uiState: HabitUiState
+    uiState: HabitUiState,
+    onBackClick: () -> Unit,
+    onSaveClick: (title: String, target: String, selectedDays: Set<DayOfWeek>, colorInt: Int) -> Unit
 ) {
     val isEdit = uiState.currentScreen == HabitScreenType.FORM_EDIT
     val habit = uiState.selectedHabit
@@ -660,21 +888,26 @@ private fun HabitFormContent(
         mutableStateOf(habit?.targetText ?: "")
     }
 
-    var frequency by remember(habit?.id) {
-        mutableStateOf(habit?.frequencyText ?: "Setiap hari")
+    var isEveryDay by remember(habit?.id) {
+        mutableStateOf(habit == null || habit.selectedDays.size == 7)
+    }
+
+    var selectedDays by remember(habit?.id) {
+        mutableStateOf(
+            if (habit != null && habit.selectedDays.size < 7) {
+                habit.selectedDays
+            } else {
+                setOf(uiState.selectedDate.dayOfWeek)
+            }
+        )
     }
 
     var selectedColorIndex by remember(habit?.id) {
-        mutableIntStateOf(0)
+        val initialIdx = habit?.let { h ->
+            HabitColorOptions.indexOfFirst { it.toArgb() == h.colorInt }.takeIf { it >= 0 }
+        } ?: 0
+        mutableIntStateOf(initialIdx)
     }
-
-    val colorsList = listOf(
-        Color(0xFFE1F5FE),
-        Color(0xFFFCE4EC),
-        Color(0xFFFFE0B2),
-        Color(0xFFEDE7F6),
-        Color(0xFFFFF9C4)
-    )
 
     Box(
         modifier = Modifier
@@ -700,9 +933,7 @@ private fun HabitFormContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = {
-                        viewModel.navigateBackToOverview()
-                    },
+                    onClick = onBackClick,
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
@@ -718,11 +949,7 @@ private fun HabitFormContent(
                 Spacer(modifier = Modifier.width(16.dp))
 
                 Text(
-                    text = if (isEdit) {
-                        "Edit kebiasaan"
-                    } else {
-                        "Kebiasaan baru"
-                    },
+                    text = if (isEdit) "Edit kebiasaan" else "Kebiasaan baru",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -731,13 +958,9 @@ private fun HabitFormContent(
 
             // FORM CARD
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.White
-                ),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
                 shape = RoundedCornerShape(24.dp),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 0.dp
-                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
                     .weight(1f)
@@ -774,7 +997,7 @@ private fun HabitFormContent(
                         singleLine = true
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
                         text = "Target",
@@ -790,7 +1013,7 @@ private fun HabitFormContent(
                         onValueChange = { target = it },
                         placeholder = {
                             Text(
-                                text = "8 gelas per hari",
+                                text = "Contoh: 8 gelas per hari",
                                 color = MutedPink.copy(alpha = 0.6f)
                             )
                         },
@@ -803,79 +1026,94 @@ private fun HabitFormContent(
                         singleLine = true
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "Frekuensi",
+                        text = "Jadwal Hari",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = DarkPlum
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Button(
-                            onClick = {
-                                frequency = "Setiap hari"
-                            },
+                            onClick = { isEveryDay = true },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (frequency == "Setiap hari") {
-                                    RosePink
-                                } else {
-                                    Color.Transparent
-                                }
+                                containerColor = if (isEveryDay) RosePink else LightPeach.copy(alpha = 0.4f)
                             ),
                             elevation = ButtonDefaults.buttonElevation(0.dp),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(42.dp)
                         ) {
                             Text(
                                 text = "Setiap hari",
-                                color = if (frequency == "Setiap hari") {
-                                    Color.White
-                                } else {
-                                    MutedPink
-                                },
-                                fontSize = 13.sp
+                                color = if (isEveryDay) Color.White else DarkPlum,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
 
                         Button(
-                            onClick = {
-                                frequency = "Hari tertentu"
-                            },
+                            onClick = { isEveryDay = false },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (frequency == "Hari tertentu") {
-                                    RosePink
-                                } else {
-                                    Color.Transparent
-                                }
+                                containerColor = if (!isEveryDay) RosePink else LightPeach.copy(alpha = 0.4f)
                             ),
                             elevation = ButtonDefaults.buttonElevation(0.dp),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(44.dp)
+                                .height(42.dp)
                         ) {
                             Text(
                                 text = "Hari tertentu",
-                                color = if (frequency == "Hari tertentu") {
-                                    Color.White
-                                } else {
-                                    MutedPink
-                                },
-                                fontSize = 13.sp
+                                color = if (!isEveryDay) Color.White else DarkPlum,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    if (!isEveryDay) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            DayChipOptions.forEach { (dayOfWeek, shortLabel) ->
+                                val active = dayOfWeek in selectedDays
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) DarkPlum else LightPeach.copy(alpha = 0.5f))
+                                        .clickable {
+                                            selectedDays = if (active && selectedDays.size > 1) {
+                                                selectedDays - dayOfWeek
+                                            } else {
+                                                selectedDays + dayOfWeek
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = shortLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color.White else DarkPlum
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
                         text = "Warna kebiasaan",
@@ -886,26 +1124,19 @@ private fun HabitFormContent(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        colorsList.forEachIndexed { index, color ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        HabitColorOptions.forEachIndexed { index, color ->
                             val isSelected = selectedColorIndex == index
 
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(color)
-                                    .clickable {
-                                        selectedColorIndex = index
-                                    }
+                                    .clickable { selectedColorIndex = index }
                                     .then(
                                         if (isSelected) {
-                                            Modifier.background(
-                                                DarkPlum.copy(alpha = 0.2f),
-                                                CircleShape
-                                            )
+                                            Modifier.border(2.5.dp, DarkPlum, CircleShape)
                                         } else {
                                             Modifier
                                         }
@@ -913,11 +1144,11 @@ private fun HabitFormContent(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .clip(CircleShape)
-                                            .background(RosePink)
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -926,41 +1157,33 @@ private fun HabitFormContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // SAVE BUTTON
             Button(
                 onClick = {
                     if (title.isNotBlank()) {
-                        viewModel.saveHabit(
-                            title = title,
-                            target = target,
-                            frequency = frequency,
-                            colorInt = colorsList[selectedColorIndex].toArgb()
+                        val finalDays = if (isEveryDay) DayOfWeek.entries.toSet() else selectedDays
+                        onSaveClick(
+                            title,
+                            target.ifBlank { "1 kali" },
+                            finalDays,
+                            HabitColorOptions[selectedColorIndex].toArgb()
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                 contentPadding = PaddingValues(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = 20.dp,
-                        vertical = 10.dp
-                    )
-                    .height(52.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 105.dp)
+                    .height(50.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(RosePink, Peach)
-                            )
-                        ),
+                        .background(HorizontalButtonBrush),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
