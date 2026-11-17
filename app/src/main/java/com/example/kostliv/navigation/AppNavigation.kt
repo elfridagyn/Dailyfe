@@ -49,8 +49,10 @@ import com.example.kostliv.feature.auth.RegisterCard
 import com.example.kostliv.feature.auth.SplashScreen
 import com.example.kostliv.feature.auth.ForgotPasswordScreen
 import com.example.kostliv.feature.auth.ResetSentScreen
+import com.example.kostliv.feature.auth.ResetPasswordScreen
 import com.example.kostliv.feature.auth.RegisterSentScreen
 import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
+import io.github.jan.supabase.auth.handleDeeplinks
 
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
@@ -83,7 +85,9 @@ import java.util.Locale
 
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    intent: android.content.Intent? = null
+) {
 
     var currentScreen by remember {
         mutableStateOf("splash")
@@ -225,6 +229,45 @@ fun AppNavigation() {
         }
     }
 
+// HANDLE DEEP LINK (MISAL RESET PASSWORD RECOVERY)
+    LaunchedEffect(intent) {
+        if (intent != null) {
+            val data = intent.data
+            if (data != null && data.scheme == "dailyfe" && data.host == "auth-callback") {
+                val isRecovery = data.encodedFragment?.contains("type=recovery") == true ||
+                        data.getQueryParameter("type") == "recovery" ||
+                        data.toString().contains("type=recovery")
+
+                try {
+                    com.example.kostliv.data.remote.SupabaseClient.client.handleDeeplinks(
+                        intent = intent,
+                        onSessionSuccess = {
+                            if (isRecovery) {
+                                currentScreen = "reset_password"
+                            }
+                        },
+                        onError = {
+                            if (isRecovery) {
+                                currentScreen = "reset_password"
+                            }
+                        }
+                    )
+                } catch (_: Exception) {}
+
+                if (isRecovery) {
+                    currentScreen = "reset_password"
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(authUiState.passwordResetCompleted) {
+        if (authUiState.passwordResetCompleted) {
+            currentScreen = "login"
+            authViewModel.consumePasswordResetCompleted()
+        }
+    }
+
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
     val journalUiState by journalViewModel.uiState.collectAsState()
 
@@ -272,6 +315,7 @@ fun AppNavigation() {
         "register",
         "forgot_password",
         "reset_sent",
+        "reset_password",
         "register_sent",
         "supabase_test"
     )
@@ -304,7 +348,7 @@ fun AppNavigation() {
         currentScreen = when (currentScreen) {
             "welcome" -> "welcome"
             "login", "register" -> "welcome"
-            "forgot_password", "reset_sent", "register_sent" -> "login"
+            "forgot_password", "reset_sent", "reset_password", "register_sent" -> "login"
             else -> "welcome"
         }
 
@@ -651,6 +695,25 @@ fun AppNavigation() {
                                 onBackToLogin = {
                                     authViewModel.clearMessage()
                                     currentScreen = "login"
+                                }
+                            )
+                        }
+
+                        // RESET PASSWORD (BUAT PASSWORD BARU)
+
+                        "reset_password" -> {
+
+                            ResetPasswordScreen(
+                                errorMessage = authUiState.errorMessage,
+                                isLoading = authUiState.isLoading,
+
+                                onBackClick = {
+                                    authViewModel.clearMessage()
+                                    currentScreen = "login"
+                                },
+
+                                onSubmitClick = { newPassword, _ ->
+                                    authViewModel.updatePassword(newPassword)
                                 }
                             )
                         }

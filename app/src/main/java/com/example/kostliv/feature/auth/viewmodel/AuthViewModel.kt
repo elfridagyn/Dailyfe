@@ -21,6 +21,7 @@ data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val registrationCompleted: Boolean = false,
     val resetEmailSent: Boolean = false,
+    val passwordResetCompleted: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val logoutCompleted: Boolean = false
@@ -85,7 +86,7 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
 
                 setError(
-                    e.message ?: "Login gagal. Periksa email dan password."
+                    formatAuthErrorMessage(e.message, "Email tidak terdaftar atau kata sandi salah.")
                 )
             }
         }
@@ -157,7 +158,7 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
 
                 setError(
-                    e.message ?: "Registrasi gagal. Silakan coba lagi."
+                    formatAuthErrorMessage(e.message, "Registrasi gagal. Coba lagi.")
                 )
             }
         }
@@ -193,7 +194,8 @@ class AuthViewModel : ViewModel() {
             try {
 
                 supabase.auth.resetPasswordForEmail(
-                    email = cleanEmail
+                    email = cleanEmail,
+                    redirectUrl = "dailyfe://auth-callback"
                 )
 
                 _uiState.value = _uiState.value.copy(
@@ -206,7 +208,47 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
 
                 setError(
-                    e.message ?: "Gagal mengirim email reset password."
+                    formatAuthErrorMessage(e.message, "Email tidak terdaftar.")
+                )
+            }
+        }
+    }
+
+    // UPDATE PASSWORD (RESET PASSWORD)
+    fun updatePassword(newPassword: String) {
+        val cleanPassword = newPassword.trim()
+
+        if (cleanPassword.isBlank()) {
+            setError("Password baru wajib diisi.")
+            return
+        }
+
+        if (cleanPassword.length < 6) {
+            setError("Password minimal 6 karakter.")
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoading = true,
+                errorMessage = null,
+                successMessage = null
+            )
+
+            try {
+                supabase.auth.updateUser {
+                    password = cleanPassword
+                }
+                supabase.auth.signOut()
+
+                _uiState.value = AuthUiState(
+                    passwordResetCompleted = true,
+                    successMessage = "Password berhasil diperbarui! Silakan masuk dengan password baru."
+                )
+
+            } catch (e: Exception) {
+                setError(
+                    formatAuthErrorMessage(e.message, "Gagal memperbarui password.")
                 )
             }
         }
@@ -258,8 +300,9 @@ class AuthViewModel : ViewModel() {
                 )
                 onResult(true, null)
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = e.message)
-                onResult(false, e.message)
+                val errorMsg = formatAuthErrorMessage(e.message, "Gagal memperbarui profil.")
+                _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = errorMsg)
+                onResult(false, errorMsg)
             }
         }
     }
@@ -276,6 +319,13 @@ class AuthViewModel : ViewModel() {
 
         _uiState.value = _uiState.value.copy(
             resetEmailSent = false
+        )
+    }
+
+    fun consumePasswordResetCompleted() {
+
+        _uiState.value = _uiState.value.copy(
+            passwordResetCompleted = false
         )
     }
 
@@ -303,5 +353,42 @@ class AuthViewModel : ViewModel() {
             errorMessage = message,
             successMessage = null
         )
+    }
+
+    private fun formatAuthErrorMessage(rawMessage: String?, defaultMessage: String): String {
+        if (rawMessage.isNullOrBlank()) return defaultMessage
+        val msg = rawMessage.lowercase()
+
+        return when {
+            msg.contains("invalid login credentials") ||
+                    msg.contains("invalid_credentials") ||
+                    msg.contains("invalid_grant") -> "Email atau kata sandi salah."
+
+            msg.contains("user not found") ||
+                    msg.contains("user_not_found") -> "Email tidak terdaftar."
+
+            msg.contains("email not confirmed") ||
+                    msg.contains("email_not_confirmed") -> "Email belum diverifikasi."
+
+            msg.contains("user already registered") ||
+                    msg.contains("already registered") ||
+                    msg.contains("user_already_exists") ||
+                    msg.contains("email_exists") -> "Email sudah terdaftar."
+
+            msg.contains("too many requests") ||
+                    msg.contains("rate_limit") ||
+                    msg.contains("rate limit") ||
+                    msg.contains("429") -> "Terlalu banyak percobaan. Coba lagi nanti."
+
+            msg.contains("unable to resolve host") ||
+                    msg.contains("connectexception") ||
+                    msg.contains("timeout") ||
+                    msg.contains("network") -> "Koneksi internet bermasalah."
+
+            msg.contains("password should be at least") ||
+                    msg.contains("weak_password") -> "Password minimal 6 karakter."
+
+            else -> defaultMessage
+        }
     }
 }

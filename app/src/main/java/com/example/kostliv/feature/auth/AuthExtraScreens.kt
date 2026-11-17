@@ -24,9 +24,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -42,6 +45,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -701,6 +706,199 @@ fun RegisterSentScreen(
                     fontSize = 15.sp
                 )
             }
+        }
+    }
+}
+
+// ---------------- RESET PASSWORD SCREEN (BUAT PASSWORD BARU) ----------------
+
+@Composable
+fun ResetPasswordScreen(
+    onBackClick: () -> Unit,
+    onSubmitClick: (String, String) -> Unit,
+    errorMessage: String? = null,
+    isLoading: Boolean = false
+) {
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var newPasswordVisible by remember { mutableStateOf(false) }
+    var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = AuthRose,
+        unfocusedBorderColor = AuthBorder,
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White,
+        focusedTextColor = AuthDark,
+        unfocusedTextColor = AuthDark,
+        cursorColor = AuthRose
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuthBackground)
+    ) {
+        AuthHeader(
+            onBackClick = onBackClick,
+            title = "Buat Password Baru"
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+        ) {
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(
+                        Color(0xFFFFE3EA),
+                        RoundedCornerShape(18.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = AuthRose,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "Buat Password Baru",
+                color = AuthDark,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Password barumu harus berbeda dari password yang digunakan sebelumnya.",
+                color = AuthMuted,
+                fontSize = 13.sp,
+                lineHeight = 20.sp
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // PASSWORD BARU
+            Text(
+                text = "Password Baru",
+                color = AuthDark,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = newPassword,
+                onValueChange = {
+                    newPassword = it
+                    localError = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        text = "Minimal 6 karakter",
+                        color = AuthMuted
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                visualTransformation = if (newPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
+                        Icon(
+                            imageVector = if (newPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (newPasswordVisible) "Sembunyikan password" else "Tampilkan password",
+                            tint = AuthMuted
+                        )
+                    }
+                },
+                colors = fieldColors
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // KONFIRMASI PASSWORD BARU
+            Text(
+                text = "Konfirmasi Password Baru",
+                color = AuthDark,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedTextField(
+                value = confirmPassword,
+                onValueChange = {
+                    confirmPassword = it
+                    localError = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        text = "Ulangi password baru",
+                        color = AuthMuted
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
+                        Icon(
+                            imageVector = if (confirmPasswordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (confirmPasswordVisible) "Sembunyikan password" else "Tampilkan password",
+                            tint = AuthMuted
+                        )
+                    }
+                },
+                colors = fieldColors
+            )
+
+            val displayError = localError ?: errorMessage
+            if (displayError != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = displayError,
+                    color = Color(0xFFD9534F),
+                    fontSize = 12.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            AuthGradientButton(
+                text = if (isLoading) "Memproses..." else "Simpan Password Baru",
+                onClick = {
+                    if (newPassword.isBlank() || confirmPassword.isBlank()) {
+                        localError = "Semua kolom password wajib diisi."
+                        return@AuthGradientButton
+                    }
+                    if (newPassword.length < 6) {
+                        localError = "Password minimal 6 karakter."
+                        return@AuthGradientButton
+                    }
+                    if (newPassword != confirmPassword) {
+                        localError = "Konfirmasi password tidak cocok."
+                        return@AuthGradientButton
+                    }
+                    onSubmitClick(newPassword, confirmPassword)
+                }
+            )
         }
     }
 }

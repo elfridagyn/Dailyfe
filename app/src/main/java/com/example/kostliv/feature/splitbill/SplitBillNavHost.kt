@@ -144,6 +144,8 @@ fun SplitBillNavHost(
                 onBillClick = { bill ->
                     isOpeningExistingBill = true
                     splitBillViewModel.openBill(bill)
+                    selectedPayer = bill.participants.firstOrNull { it.isPaid }?.name
+                        ?: bill.participants.firstOrNull()?.name.orEmpty()
                     navigate(SplitBillRoute.Detail)
                 }
             )
@@ -228,7 +230,7 @@ fun SplitBillNavHost(
                     manualSplitResult = result
                     selectedParticipants = result.shares.map { it.name }
                     splitBillResults = result.shares.associate { it.name to it.amount }
-                    selectedPayer = result.shares.firstOrNull()?.name ?: profileName
+                    selectedPayer = result.payer ?: result.shares.firstOrNull()?.name ?: profileName
                     paidMembers = setOf(selectedPayer)
                     isOpeningExistingBill = false
                     navigate(SplitBillRoute.Detail)
@@ -247,8 +249,10 @@ fun SplitBillNavHost(
                 ?: selectedParticipants
 
             val detailPayer = if (existingBill != null) {
-                existingBill.participants.firstOrNull { it.name == profileName }?.name
-                    ?: existingBill.participants.firstOrNull()?.name.orEmpty()
+                selectedPayer.ifBlank {
+                    existingBill.participants.firstOrNull { it.isPaid }?.name
+                        ?: existingBill.participants.firstOrNull()?.name.orEmpty()
+                }
             } else {
                 selectedPayer
             }
@@ -265,6 +269,7 @@ fun SplitBillNavHost(
             SplitBillDetailScreen(
                 participants = detailParticipants,
                 payer = detailPayer,
+                currentUser = profileName,
                 memberTotals = detailTotals,
                 paidMembers = detailPaidMembers,
                 title = existingBill?.title ?: manualSplitResult?.title?.takeIf { it.isNotBlank() } ?: "Split Bill",
@@ -368,8 +373,10 @@ fun SplitBillNavHost(
                 ?.toSet() ?: paidMembers
 
             val paymentPayer = if (existingBill != null) {
-                existingBill.participants.firstOrNull { it.name == profileName }?.name
-                    ?: existingBill.participants.firstOrNull()?.name
+                selectedPayer.ifBlank {
+                    existingBill.participants.firstOrNull { it.isPaid }?.name
+                        ?: existingBill.participants.firstOrNull()?.name.orEmpty()
+                }
             } else {
                 selectedPayer
             }
