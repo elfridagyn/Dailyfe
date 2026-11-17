@@ -1,7 +1,9 @@
 package com.example.kostliv.feature.splitbill.model
 
 import com.example.kostliv.feature.splitbill.ReceiptReviewItem
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class SplitBillItem(
     val id: String,
     val name: String,
@@ -9,6 +11,7 @@ data class SplitBillItem(
     val selectedParticipantIds: Set<String> = emptySet()
 )
 
+@Serializable
 data class SplitBill(
     val id: String,
     val title: String,
@@ -19,6 +22,7 @@ data class SplitBill(
     val isSettled: Boolean = false
 )
 
+@Serializable
 data class ReceiptReviewData(
     val title: String,
     val date: String,

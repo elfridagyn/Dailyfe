@@ -1,7 +1,7 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
-
+import com.example.kostliv.ui.screens.SupabaseConnectionTestScreen
 import androidx.compose.runtime.mutableIntStateOf
 import com.example.kostliv.feature.reminder.ReminderNavGraph
 import com.example.kostliv.feature.reminder.ReminderViewModel
@@ -49,7 +49,10 @@ import com.example.kostliv.feature.auth.RegisterCard
 import com.example.kostliv.feature.auth.SplashScreen
 import com.example.kostliv.feature.auth.ForgotPasswordScreen
 import com.example.kostliv.feature.auth.ResetSentScreen
+import com.example.kostliv.feature.auth.ResetPasswordScreen
+import com.example.kostliv.feature.auth.RegisterSentScreen
 import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
+import io.github.jan.supabase.auth.handleDeeplinks
 
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
@@ -82,13 +85,19 @@ import java.util.Locale
 
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    intent: android.content.Intent? = null
+) {
 
     var currentScreen by remember {
         mutableStateOf("splash")
     }
 
     var resetEmail by remember {
+        mutableStateOf("")
+    }
+
+    var registerEmail by remember {
         mutableStateOf("")
     }
 
@@ -176,6 +185,89 @@ fun AppNavigation() {
     val reminderViewModel: ReminderViewModel = viewModel()
 
     val authUiState by authViewModel.uiState.collectAsState()
+    LaunchedEffect(authUiState.logoutCompleted) {
+        if (authUiState.logoutCompleted) {
+            currentScreen = "welcome"
+            currentTab = "home"
+            splitBillViewModel.clearBills()
+
+            authViewModel.consumeLogoutCompleted()
+        }
+    }
+// NAVIGASI SETELAH LOGIN BERHASIL
+    LaunchedEffect(authUiState.isLoggedIn) {
+        if (authUiState.isLoggedIn) {
+            profileEmail = authUiState.userEmail
+            profileName = authUiState.userName
+            splitBillViewModel.fetchSplitBills()
+
+            currentScreen = "home"
+            currentTab = "home"
+        }
+    }
+
+// NAVIGASI SETELAH REGISTER BERHASIL
+    LaunchedEffect(authUiState.registrationCompleted) {
+        if (authUiState.registrationCompleted) {
+            registerEmail = authUiState.userEmail
+            profileName = authUiState.userName
+            profileEmail = authUiState.userEmail
+
+            currentScreen = "register_sent"
+
+            authViewModel.consumeRegistrationCompleted()
+        }
+    }
+
+// NAVIGASI SETELAH EMAIL RESET TERKIRIM
+    LaunchedEffect(authUiState.resetEmailSent) {
+        if (authUiState.resetEmailSent) {
+            resetEmail = authUiState.userEmail
+            currentScreen = "reset_sent"
+
+            authViewModel.consumeResetEmailSent()
+        }
+    }
+
+// HANDLE DEEP LINK (MISAL RESET PASSWORD RECOVERY)
+    LaunchedEffect(intent) {
+        if (intent != null) {
+            val data = intent.data
+            if (data != null && data.scheme == "dailyfe" && data.host == "auth-callback") {
+                val isRecovery = data.encodedFragment?.contains("type=recovery") == true ||
+                        data.getQueryParameter("type") == "recovery" ||
+                        data.toString().contains("type=recovery")
+
+                try {
+                    com.example.kostliv.data.remote.SupabaseClient.client.handleDeeplinks(
+                        intent = intent,
+                        onSessionSuccess = {
+                            if (isRecovery) {
+                                currentScreen = "reset_password"
+                            }
+                        },
+                        onError = {
+                            if (isRecovery) {
+                                currentScreen = "reset_password"
+                            }
+                        }
+                    )
+                } catch (_: Exception) {}
+
+                if (isRecovery) {
+                    currentScreen = "reset_password"
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(authUiState.passwordResetCompleted) {
+        if (authUiState.passwordResetCompleted) {
+            currentScreen = "login"
+            authViewModel.consumePasswordResetCompleted()
+        }
+    }
+
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
     val journalUiState by journalViewModel.uiState.collectAsState()
 
@@ -222,7 +314,10 @@ fun AppNavigation() {
         "login",
         "register",
         "forgot_password",
-        "reset_sent"
+        "reset_sent",
+        "reset_password",
+        "register_sent",
+        "supabase_test"
     )
 
     val isAuthCardScreen = currentScreen in listOf(
@@ -253,7 +348,7 @@ fun AppNavigation() {
         currentScreen = when (currentScreen) {
             "welcome" -> "welcome"
             "login", "register" -> "welcome"
-            "forgot_password", "reset_sent" -> "login"
+            "forgot_password", "reset_sent", "reset_password", "register_sent" -> "login"
             else -> "welcome"
         }
 
@@ -479,18 +574,7 @@ fun AppNavigation() {
                                     errorMessage = authUiState.errorMessage,
 
                                     onLoginClick = { email, password ->
-
-                                        val isSuccess =
-                                            authViewModel.login(email, password)
-
-                                        if (isSuccess) {
-
-                                            profileEmail = email
-                                            profileName = email.substringBefore("@")
-
-                                            currentScreen = "home"
-                                            currentTab = "home"
-                                        }
+                                        authViewModel.login(email, password)
                                     },
 
                                     onRegisterClick = {
@@ -513,21 +597,11 @@ fun AppNavigation() {
                                     errorMessage = authUiState.errorMessage,
 
                                     onRegisterClick = { name, email, password ->
-
-                                        val isSuccess = authViewModel.register(
+                                        authViewModel.register(
                                             name = name,
                                             email = email,
                                             password = password
                                         )
-
-                                        if (isSuccess) {
-
-                                            profileName = name
-                                            profileEmail = email
-
-                                            authViewModel.clearMessage()
-                                            currentScreen = "login"
-                                        }
                                     },
 
                                     onLoginClick = {
@@ -585,6 +659,13 @@ fun AppNavigation() {
                 ) { screen ->
 
                     when (screen) {
+                        // SUPABASE CONNECTION TEST
+
+                        "supabase_test" -> {
+
+                            SupabaseConnectionTestScreen()
+
+                        }
 
                         // FORGOT PASSWORD
 
@@ -599,14 +680,7 @@ fun AppNavigation() {
                                 },
 
                                 onSendClick = { email ->
-
-                                    val isSuccess =
-                                        authViewModel.sendResetEmail(email)
-
-                                    if (isSuccess) {
-                                        resetEmail = email
-                                        currentScreen = "reset_sent"
-                                    }
+                                    authViewModel.sendResetEmail(email)
                                 }
                             )
                         }
@@ -617,6 +691,39 @@ fun AppNavigation() {
 
                             ResetSentScreen(
                                 email = resetEmail,
+
+                                onBackToLogin = {
+                                    authViewModel.clearMessage()
+                                    currentScreen = "login"
+                                }
+                            )
+                        }
+
+                        // RESET PASSWORD (BUAT PASSWORD BARU)
+
+                        "reset_password" -> {
+
+                            ResetPasswordScreen(
+                                errorMessage = authUiState.errorMessage,
+                                isLoading = authUiState.isLoading,
+
+                                onBackClick = {
+                                    authViewModel.clearMessage()
+                                    currentScreen = "login"
+                                },
+
+                                onSubmitClick = { newPassword, _ ->
+                                    authViewModel.updatePassword(newPassword)
+                                }
+                            )
+                        }
+
+                        // REGISTER SENT
+
+                        "register_sent" -> {
+
+                            RegisterSentScreen(
+                                email = registerEmail,
 
                                 onBackToLogin = {
                                     authViewModel.clearMessage()
@@ -758,8 +865,6 @@ fun AppNavigation() {
                                 },
                                 onLogout = {
                                     authViewModel.logout()
-                                    currentScreen = "welcome"
-                                    currentTab = "home"
                                 }
                             )
                         }
@@ -778,8 +883,11 @@ fun AppNavigation() {
                                 },
 
                                 onSave = { name, email, phone ->
-
-                                    profileName = name
+                                    authViewModel.updateProfile(name) { success, _ ->
+                                        if (success) {
+                                            profileName = name
+                                        }
+                                    }
                                     profileEmail = email
                                     profilePhone = phone
 

@@ -2,6 +2,7 @@
 package com.example.kostliv.feature.splitbill
 
 import android.net.Uri
+import kotlinx.serialization.Serializable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +65,7 @@ private val ConfirmEnd = Color(0xFFF0A88C)
  * price = harga satuan (per 1 item).
  * Total baris = price * quantity.
  */
+@Serializable
 data class ReceiptReviewItem(
     val id: Int,
     val name: String,
@@ -75,19 +77,15 @@ data class ReceiptReviewData(
     val title: String,
     val date: String,
     val items: List<ReceiptReviewItem>,
-    val taxPercent: Int = 10,
+    val taxPercent: Int = 0,          // sebelumnya 10
+    val taxAmount: Long? = null,      // nominal pajak dari struk (opsional)
     val service: Long = 0,
     val discount: Long = 0,
     val other: Long = 0
 ) {
-    val subtotal: Long
-        get() = items.sumOf { it.price * it.quantity }
-
-    val tax: Long
-        get() = subtotal * taxPercent / 100
-
-    val total: Long
-        get() = subtotal + tax + service - discount + other
+    val subtotal: Long get() = items.sumOf { it.price * it.quantity }
+    val tax: Long get() = taxAmount ?: (subtotal * taxPercent / 100)
+    val total: Long get() = subtotal + tax + service - discount + other
 }
 
 private val sampleReceiptReview = ReceiptReviewData(
@@ -472,7 +470,7 @@ private fun SummaryCard(
         )
 
         SummaryRow(
-            "Pajak (${data.taxPercent}%)",
+            if (data.taxPercent > 0) "Pajak (${data.taxPercent}%)" else "Pajak",
             formatReceiptRupiah(data.tax),
             SummaryValue
         )

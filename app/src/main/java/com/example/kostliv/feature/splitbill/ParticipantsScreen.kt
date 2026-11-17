@@ -78,7 +78,7 @@ fun ParticipantsScreen(
 
     // Pengguna yang login otomatis menjadi anggota pertama.
     val participants = remember(selfName) {
-        mutableStateListOf(selfName, "Andi", "Santi")
+        mutableStateListOf(selfName)
     }
 
     var payerName by remember(selfName) {

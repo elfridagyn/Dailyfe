@@ -126,7 +126,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(525.dp)
+                .height(500.dp)
         ) {
 
             // HEADER GRADASI

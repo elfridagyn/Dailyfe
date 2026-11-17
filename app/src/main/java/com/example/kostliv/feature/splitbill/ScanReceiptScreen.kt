@@ -57,7 +57,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val TAG = "ScanReceiptScreen"
 
@@ -70,7 +76,7 @@ private val ScanButtonEnd = Color(0xFFE6908F)
 @Composable
 fun ScanReceiptScreen(
     onBackClick: () -> Unit,
-    onImageSelected: (Uri) -> Unit,
+    onReceiptScanned: (Uri, ReceiptReviewData) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -93,7 +99,9 @@ fun ScanReceiptScreen(
     // ---------- Galeri ----------
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
-    ) { uri -> uri?.let(onImageSelected) }
+    ) { uri ->
+        uri?.let { processImage(context, it, onReceiptScanned) }
+    }
 
     // ---------- Ambil foto ----------
     val imageCapture = remember {
@@ -120,7 +128,8 @@ fun ScanReceiptScreen(
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                     isCapturing = false
-                    onImageSelected(Uri.fromFile(photoFile))
+                    val uri = Uri.fromFile(photoFile)
+                    processImage(context, uri, onReceiptScanned)
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -242,7 +251,7 @@ fun ScanReceiptScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Tombol ambil foto: langsung memotret
+        // Tombol ambil foto: langsung memotret & OCR
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -254,13 +263,216 @@ fun ScanReceiptScreen(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (isCapturing) "Mengambil foto..." else "Ambil Foto Struk",
+                text = if (isCapturing) "Memindai Struk (OCR)..." else "Ambil Foto Struk",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
         }
     }
+}
+
+private fun processImage(
+    context: android.content.Context,
+    uri: Uri,
+    onReceiptScanned: (Uri, ReceiptReviewData) -> Unit
+) {
+    try {
+        val image = InputImage.fromFilePath(context, uri)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
+        recognizer.process(image)
+            .addOnSuccessListener { visionText ->
+                val parsedData = parseReceipt(visionText)
+                onReceiptScanned(uri, parsedData)
+            }
+            .addOnFailureListener { e ->
+                Log.e(TAG, "OCR Gagal", e)
+                Toast.makeText(context, "Gagal membaca teks struk, menggunakan data default", Toast.LENGTH_SHORT).show()
+                val fallbackData = ReceiptReviewData(
+                    title = "Struk Belanja",
+                    date = SimpleDateFormat("dd MMMM yyyy", Locale.forLanguageTag("id-ID")).format(Date()),
+                    items = listOf(ReceiptReviewItem(1, "Item Belanja", 1, 25000L))
+                )
+                onReceiptScanned(uri, fallbackData)
+            }
+    } catch (e: Exception) {
+        Log.e(TAG, "Gagal memproses gambar untuk OCR", e)
+        Toast.makeText(context, "Gagal memproses gambar", Toast.LENGTH_SHORT).show()
+        val fallbackData = ReceiptReviewData(
+            title = "Struk Belanja",
+            date = SimpleDateFormat("dd MMMM yyyy", Locale.forLanguageTag("id-ID")).format(Date()),
+            items = listOf(ReceiptReviewItem(1, "Item Belanja", 1, 25000L))
+        )
+        onReceiptScanned(uri, fallbackData)
+    }
+}
+
+private fun parseReceiptText(resultText: String): ReceiptReviewData {
+    val lines = resultText.lines().map { it.trim() }.filter { it.isNotBlank() }
+    val items = mutableListOf<ReceiptReviewItem>()
+    var storeName = "Struk Belanja"
+    var scannedDate: String? = null
+
+    val datePatternRegex = Regex("""\b(\d{1,2})[/\.-](\d{1,2})[/\.-](\d{2,4})\b|\b(\d{4})[/\.-](\d{1,2})[/\.-](\d{1,2})\b""")
+    val timePatternRegex = Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b""")
+
+    if (lines.isNotEmpty()) {
+        for (i in 0 until minOf(5, lines.size)) {
+            val line = lines[i]
+            val lower = line.lowercase()
+
+            if (scannedDate == null && (datePatternRegex.containsMatchIn(line) || lower.contains("tanggal") || lower.contains("date"))) {
+                val dateMatch = datePatternRegex.find(line)
+                if (dateMatch != null) {
+                    scannedDate = dateMatch.value
+                }
+            }
+
+            if (storeName == "Struk Belanja" && line.length in 3..40 &&
+                !lower.contains("jl.") && !lower.contains("telp") && !lower.contains("http") &&
+                !datePatternRegex.containsMatchIn(line) && !lower.contains("tanggal")) {
+                storeName = line
+            }
+        }
+    }
+
+    var scannedSubtotal: Long? = null
+    var scannedTax: Long? = null
+    var scannedService: Long = 0
+    var scannedDiscount: Long = 0
+    var scannedTotal: Long? = null
+
+    val strictPriceRegex = Regex("""(?:Rp\.?\s*)(\d{1,3}(?:[.,]\d{3})+|\d{4,})|\b(\d{1,3}(?:\.\d{3})+)\b""")
+
+    fun extractPricesFromLine(line: String): List<Long> {
+        val cleanLine = line.replace(datePatternRegex, " ").replace(timePatternRegex, " ")
+        val results = mutableListOf<Long>()
+        val matches = strictPriceRegex.findAll(cleanLine)
+        for (m in matches) {
+            val g1 = m.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }
+            val g2 = m.groupValues.getOrNull(2)?.takeIf { it.isNotBlank() }
+            val valStr = (g1 ?: g2 ?: "").replace(".", "").replace(",", "")
+            val num = valStr.toLongOrNull() ?: continue
+
+            if (num in 2020..2035 && !m.value.lowercase().contains("rp")) {
+                continue
+            }
+            if (num >= 500) {
+                results.add(num)
+            }
+        }
+        return results
+    }
+
+    val summaryKeywords = listOf("subtotal", "sub total", "tax", "pajak", "pb1", "ppn", "service", "layanan", "disc", "diskon", "potongan", "tunai", "cash", "kembali", "change", "debit", "qris", "visa", "kasir", "cashier", "tanggal", "date", "telp", "jl.", "terima kasih", "welcome", "total", "bayar", "kembalian")
+
+    fun isSummaryOrHeaderLine(text: String): Boolean {
+        val lower = text.lowercase()
+        return summaryKeywords.any { lower.contains(it) } || datePatternRegex.containsMatchIn(text)
+    }
+
+    for (line in lines) {
+        val lower = line.lowercase()
+        val prices = extractPricesFromLine(line)
+
+        if (lower.contains("subtotal") || lower.contains("sub total")) {
+            if (prices.isNotEmpty()) scannedSubtotal = prices.last()
+            continue
+        }
+        if (lower.contains("total") && !lower.contains("sub")) {
+            if (prices.isNotEmpty()) scannedTotal = prices.last()
+            continue
+        }
+        if (lower.contains("tax") || lower.contains("pajak") || lower.contains("pb1") || lower.contains("ppn")) {
+            if (prices.isNotEmpty()) scannedTax = prices.last()
+            continue
+        }
+        if (lower.contains("service") || lower.contains("layanan")) {
+            if (prices.isNotEmpty()) scannedService = prices.last()
+            continue
+        }
+        if (lower.contains("disc") || lower.contains("diskon") || lower.contains("potongan")) {
+            if (prices.isNotEmpty()) scannedDiscount = prices.last()
+            continue
+        }
+
+        if (isSummaryOrHeaderLine(line)) {
+            continue
+        }
+
+        if (prices.isNotEmpty()) {
+            val price = prices.last()
+
+            var cleanLine = line.replace(datePatternRegex, "").replace(timePatternRegex, "")
+            val priceMatches = strictPriceRegex.findAll(cleanLine).map { it.value }.toList()
+            for (pStr in priceMatches) {
+                cleanLine = cleanLine.replace(pStr, "")
+            }
+            cleanLine = cleanLine.trim('.', '-', ':', ' ', '_', '\t', '/')
+
+            if (cleanLine.length > 1) {
+                var qty = 1
+                val qtyRegex = Regex("""^(\d+)\s*[xX@]\s*(.*)""")
+                val qtyMatch = qtyRegex.find(cleanLine)
+                val itemName = if (qtyMatch != null) {
+                    qty = qtyMatch.groupValues[1].toIntOrNull() ?: 1
+                    qtyMatch.groupValues[2].trim()
+                } else {
+                    cleanLine
+                }
+
+                val lowerName = itemName.lowercase()
+                if (!isSummaryOrHeaderLine(itemName) && !lowerName.contains("total")) {
+                    items.add(
+                        ReceiptReviewItem(
+                            id = items.size + 1,
+                            name = itemName,
+                            quantity = qty,
+                            price = price
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    if (items.isEmpty()) {
+        items.add(
+            ReceiptReviewItem(
+                id = 1,
+                name = "Item Belanja",
+                quantity = 1,
+                price = scannedSubtotal ?: scannedTotal ?: 25000L
+            )
+        )
+    }
+
+    val calculatedSubtotal = items.sumOf { it.price * it.quantity }
+    val taxVal = scannedTax ?: (calculatedSubtotal * 10 / 100)
+    val calculatedTotalWithoutOther = calculatedSubtotal + taxVal + scannedService - scannedDiscount
+    val otherVal = if (scannedTotal != null) {
+        scannedTotal - calculatedTotalWithoutOther
+    } else {
+        0L
+    }
+
+    val formattedDate = scannedDate ?: SimpleDateFormat("dd MMMM yyyy", Locale.forLanguageTag("id-ID")).format(Date())
+    val taxPct = if (scannedTax != null && calculatedSubtotal > 0) {
+        ((scannedTax * 100) / calculatedSubtotal).toInt()
+    } else {
+        10
+    }
+
+    return ReceiptReviewData(
+        title = if (storeName.length > 30) "Struk Belanja" else storeName,
+        date = formattedDate,
+        items = items,
+        taxPercent = taxPct,
+        service = scannedService,
+        discount = scannedDiscount,
+        other = otherVal
+    )
 }
 
 /** Preview kamera belakang (CameraX) + use case ImageCapture untuk memotret. */
@@ -274,7 +486,6 @@ private fun CameraPreview(
 
     val previewView = remember {
         PreviewView(context).apply {
-            // COMPATIBLE (TextureView) supaya sudut membulat bisa ter-clip dengan benar
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
@@ -294,7 +505,6 @@ private fun CameraPreview(
                 .addUseCase(preview)
                 .addUseCase(imageCapture)
                 .apply {
-                    // Samakan area foto yang tersimpan dengan area yang terlihat di bingkai
                     previewView.viewPort?.let { setViewPort(it) }
                 }
                 .build()
