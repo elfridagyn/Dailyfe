@@ -285,7 +285,7 @@ fun TransactionFormScreen(
 
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // 2. NOMINAL FIELD (Single text layer with ThousandSeparatorTransformation - NO overlapping!)
+                    // 2. NOMINAL FIELD (Large underline style like Pengeluaran)
                     Text(
                         text = "Nominal",
                         fontSize = 12.sp,
@@ -295,111 +295,54 @@ fun TransactionFormScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (selectedType == TransactionType.EXPENSE) {
-                        // Large underline Nominal style (Screenshots 3 & 4)
-                        BasicTextField(
-                            value = rawAmountText,
-                            onValueChange = { input ->
-                                val digits = input.filter { it.isDigit() }.trimStart('0').take(11)
-                                rawAmountText = digits
-                                validationError = null
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            visualTransformation = thousandTransformation,
-                            singleLine = true,
-                            cursorBrush = SolidColor(DompetKuColors.ActiveChipPink),
-                            textStyle = TextStyle(
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DompetKuColors.TextPrimary
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { innerTextField ->
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Rp",
-                                            fontSize = 26.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = DompetKuColors.TextPrimary
-                                        )
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            if (rawAmountText.isEmpty()) {
-                                                Text(
-                                                    text = "0",
-                                                    fontSize = 26.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = DompetKuColors.TextMuted
-                                                )
-                                            }
-                                            innerTextField()
+                    BasicTextField(
+                        value = rawAmountText,
+                        onValueChange = { input ->
+                            val digits = input.filter { it.isDigit() }.trimStart('0').take(11)
+                            rawAmountText = digits
+                            validationError = null
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        visualTransformation = thousandTransformation,
+                        singleLine = true,
+                        cursorBrush = SolidColor(DompetKuColors.ActiveChipPink),
+                        textStyle = TextStyle(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DompetKuColors.TextPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { innerTextField ->
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Rp",
+                                        fontSize = 26.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = DompetKuColors.TextPrimary
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (rawAmountText.isEmpty()) {
+                                            Text(
+                                                text = "0",
+                                                fontSize = 26.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = DompetKuColors.TextMuted
+                                            )
                                         }
+                                        innerTextField()
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    HorizontalDivider(color = DompetKuColors.DividerColor, thickness = 1.dp)
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                HorizontalDivider(color = DompetKuColors.DividerColor, thickness = 1.dp)
                             }
-                        )
-                    } else {
-                        // Boxed Nominal style (Screenshot 8: Catat pemasukan)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, DompetKuColors.FieldBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            BasicTextField(
-                                value = rawAmountText,
-                                onValueChange = { input ->
-                                    val digits = input.filter { it.isDigit() }.trimStart('0').take(11)
-                                    rawAmountText = digits
-                                    validationError = null
-                                },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                visualTransformation = thousandTransformation,
-                                singleLine = true,
-                                cursorBrush = SolidColor(DompetKuColors.ActiveChipPink),
-                                textStyle = TextStyle(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = DompetKuColors.TextPrimary
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                                decorationBox = { innerTextField ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Rp",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = DompetKuColors.TextPrimary
-                                        )
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            if (rawAmountText.isEmpty()) {
-                                                Text(
-                                                    text = "1.500.000",
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = DompetKuColors.TextMuted
-                                                )
-                                            }
-                                            innerTextField()
-                                        }
-                                    }
-                                }
-                            )
                         }
-                    }
+                    )
 
                     Spacer(modifier = Modifier.height(18.dp))
 
@@ -531,7 +474,7 @@ fun TransactionFormScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (selectedType == TransactionType.EXPENSE) 72.dp else 54.dp)
+                            .height(72.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.dp, DompetKuColors.FieldBorder, RoundedCornerShape(14.dp))
                             .padding(horizontal = 14.dp, vertical = 12.dp),
