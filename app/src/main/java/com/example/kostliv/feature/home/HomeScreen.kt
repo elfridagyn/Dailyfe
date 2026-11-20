@@ -126,14 +126,14 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(500.dp)
+                .height(540.dp)
         ) {
 
             // HEADER GRADASI
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(315.dp)
+                    .height(355.dp)
                     .clip(
                         RoundedCornerShape(
                             bottomStart = 36.dp,
