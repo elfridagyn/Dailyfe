@@ -72,7 +72,7 @@ class DompetKuViewModel : ViewModel() {
 
     private fun loadInitialDummyData() {
         val dummyTransactions = listOf(
-            // November 2026 (matches the 8 reference screenshots)
+
             Transaction(
                 id = "tx_nov_1",
                 type = TransactionType.EXPENSE,
@@ -305,26 +305,9 @@ class DompetKuViewModel : ViewModel() {
         }
     }
 
-    fun navigateBack(): Boolean {
-        return if (navigationBackStack.isNotEmpty()) {
-            val previous = navigationBackStack.removeLast()
-            _uiState.update { it.copy(currentRoute = previous) }
-            true
-        } else if (_uiState.value.currentRoute !is DompetKuScreenRoute.Dashboard) {
-            _uiState.update { it.copy(currentRoute = DompetKuScreenRoute.Dashboard) }
-            true
-        } else {
-            false
-        }
-    }
-
     fun openDashboard() {
         navigationBackStack.clear()
         _uiState.update { it.copy(currentRoute = DompetKuScreenRoute.Dashboard) }
-    }
-
-    fun openTransactionDetail(transactionId: String) {
-        navigateTo(DompetKuScreenRoute.Detail(transactionId))
     }
 
     fun openAddExpenseForm() {
@@ -337,33 +320,10 @@ class DompetKuViewModel : ViewModel() {
         )
     }
 
-    fun openAddIncomeForm() {
-        navigateTo(
-            DompetKuScreenRoute.Form(
-                isEdit = false,
-                editTransactionId = null,
-                initialType = TransactionType.INCOME
-            )
-        )
-    }
-
-    fun openEditTransactionForm(transactionId: String) {
-        val tx = getTransactionById(transactionId) ?: return
-        navigateTo(
-            DompetKuScreenRoute.Form(
-                isEdit = true,
-                editTransactionId = tx.id,
-                initialType = tx.type
-            )
-        )
-    }
-
-    fun openMonthlyBudget() {
-        navigateTo(DompetKuScreenRoute.MonthlyBudgetRoute)
-    }
-
-    fun openCategoryBudget(category: TransactionCategory = TransactionCategory.MAKANAN) {
-        navigateTo(DompetKuScreenRoute.CategoryBudgetRoute(category))
+    fun syncCurrentRoute(route: DompetKuScreenRoute) {
+        if (_uiState.value.currentRoute != route) {
+            _uiState.update { it.copy(currentRoute = route) }
+        }
     }
 
     // ------------------- QUERIES -------------------
