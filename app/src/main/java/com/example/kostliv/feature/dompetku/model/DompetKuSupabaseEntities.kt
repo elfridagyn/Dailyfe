@@ -26,7 +26,11 @@ data class BudgetEntity(
     @SerialName("user_id")
     val userId: String? = null,
     val name: String,
-    val amount: Double
+    val amount: Double,
+    @SerialName("period_start")
+    val periodStart: String = "",
+    @SerialName("period_end")
+    val periodEnd: String? = null
 )
 
 fun Transaction.toEntity(userId: String?, typeValue: String? = null): TransactionEntity {
@@ -82,23 +86,36 @@ fun TransactionEntity.toDomain(
 }
 
 fun MonthlyBudget.toEntity(userId: String?): BudgetEntity {
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, (month - 1).coerceIn(0, 11))
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val startStr = String.format(Locale.US, "%04d-%02d-01", year, month)
+    val endStr = String.format(Locale.US, "%04d-%02d-%02d", year, month, maxDay)
     return BudgetEntity(
         id = id,
         userId = userId,
         name = budgetTitle.ifBlank { category.budgetGroupName.ifBlank { category.shortName } },
-        amount = limit.toDouble()
+        amount = limit.toDouble(),
+        periodStart = startStr,
+        periodEnd = endStr
     )
 }
 
-fun BudgetEntity.toDomain(month: Int, year: Int): MonthlyBudget {
+fun BudgetEntity.toDomain(fallbackMonth: Int, fallbackYear: Int): MonthlyBudget {
     val category = parseBudgetCategory(name)
     val groupTitle = category.budgetGroupName.ifBlank { category.shortName }
+    val parts = periodStart.trim().substringBefore("T").split("-")
+    val parsedYear = parts.getOrNull(0)?.toIntOrNull() ?: fallbackYear
+    val parsedMonth = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 12) ?: fallbackMonth
     return MonthlyBudget(
         id = id,
         category = category,
         budgetTitle = groupTitle,
-        month = month,
-        year = year,
+        month = parsedMonth,
+        year = parsedYear,
         limit = amount.toLong()
     )
 }

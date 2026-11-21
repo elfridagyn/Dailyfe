@@ -171,10 +171,10 @@ class DompetKuViewModel @JvmOverloads constructor(
                         .thenByDescending { it.day }
                 )
 
-                // Deduplikasi budget berdasarkan kategori jika ada lebih dari satu baris untuk kategori yang sama
+                // Deduplikasi budget berdasarkan bulan, tahun, dan kategori
                 val mappedBudgets = budgetEntities
-                    .map { it.toDomain(month = state.selectedMonth, year = state.selectedYear) }
-                    .distinctBy { it.budgetTitle.lowercase(Locale.ROOT) }
+                    .map { it.toDomain(fallbackMonth = state.selectedMonth, fallbackYear = state.selectedYear) }
+                    .distinctBy { "${it.year}-${it.month}-${it.budgetTitle.lowercase(Locale.ROOT)}" }
 
                 recalculateState(
                     transactions = mappedTransactions,
@@ -261,12 +261,14 @@ class DompetKuViewModel @JvmOverloads constructor(
 
     fun getCategoryBudgetLimit(
         category: TransactionCategory,
-        @Suppress("UNUSED_PARAMETER") month: Int = _uiState.value.selectedMonth,
-        @Suppress("UNUSED_PARAMETER") year: Int = _uiState.value.selectedYear
+        month: Int = _uiState.value.selectedMonth,
+        year: Int = _uiState.value.selectedYear
     ): Long {
         val targetGroup = category.budgetGroupName.ifBlank { category.shortName }
         val existing = _uiState.value.allBudgets.find {
-            it.category == category || it.budgetTitle.equals(targetGroup, ignoreCase = true)
+            it.month == month &&
+                it.year == year &&
+                (it.category == category || it.budgetTitle.equals(targetGroup, ignoreCase = true))
         }
         return existing?.limit ?: 0L
     }
@@ -287,10 +289,9 @@ class DompetKuViewModel @JvmOverloads constructor(
 
     fun selectMonthYear(month: Int, year: Int) {
         val state = _uiState.value
-        val updatedBudgets = state.allBudgets.map { it.copy(month = month, year = year) }
         recalculateState(
             transactions = state.allTransactions,
-            budgets = updatedBudgets,
+            budgets = state.allBudgets,
             month = month,
             year = year,
             filter = state.selectedFilter,
@@ -525,7 +526,9 @@ class DompetKuViewModel @JvmOverloads constructor(
         val targetGroupTitle = category.budgetGroupName.ifBlank { category.shortName }
 
         val existingIndex = state.allBudgets.indexOfFirst {
-            it.category == category || it.budgetTitle.equals(targetGroupTitle, ignoreCase = true)
+            it.month == month &&
+                it.year == year &&
+                (it.category == category || it.budgetTitle.equals(targetGroupTitle, ignoreCase = true))
         }
 
         val updatedBudgets = state.allBudgets.toMutableList()
@@ -561,6 +564,8 @@ class DompetKuViewModel @JvmOverloads constructor(
             DompetKuScreenRoute.MonthlyBudgetRoute
         }
 
+        _uiState.update { it.copy(errorMessage = null) }
+
         recalculateState(
             transactions = state.allTransactions,
             budgets = updatedBudgets,
@@ -575,7 +580,29 @@ class DompetKuViewModel @JvmOverloads constructor(
                 try {
                     val userId = supabase.auth.currentUserOrNull()?.id ?: return@launch
                     val entity = savedBudget.toEntity(userId)
-                    supabase.from("budgets").upsert(entity)
+                    if (existingIndex >= 0) {
+                        try {
+                            supabase.from("budgets").update({
+                                set("name", entity.name)
+                                set("amount", entity.amount)
+                                set("period_start", entity.periodStart)
+                                set("period_end", entity.periodEnd)
+                            }) {
+                                filter {
+                                    eq("id", entity.id)
+                                    eq("user_id", userId)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            supabase.from("budgets").upsert(entity)
+                        }
+                    } else {
+                        try {
+                            supabase.from("budgets").insert(entity)
+                        } catch (_: Exception) {
+                            supabase.from("budgets").upsert(entity)
+                        }
+                    }
                 } catch (e: Exception) {
                     _uiState.update {
                         it.copy(errorMessage = "Gagal menyimpan anggaran ke Supabase: ${e.message}")
@@ -588,9 +615,13 @@ class DompetKuViewModel @JvmOverloads constructor(
     // DELETE Category Budget
     fun deleteCategoryBudget(category: TransactionCategory) {
         val state = _uiState.value
+        val month = state.selectedMonth
+        val year = state.selectedYear
         val targetGroupTitle = category.budgetGroupName.ifBlank { category.shortName }
         val existing = state.allBudgets.find {
-            it.category == category || it.budgetTitle.equals(targetGroupTitle, ignoreCase = true)
+            it.month == month &&
+                it.year == year &&
+                (it.category == category || it.budgetTitle.equals(targetGroupTitle, ignoreCase = true))
         } ?: return
 
         val updatedBudgets = state.allBudgets.filterNot { it.id == existing.id }
@@ -707,7 +738,7 @@ class DompetKuViewModel @JvmOverloads constructor(
 
         val balance = totalInc - totalExp
 
-        val monthBudgets = budgets.map { it.copy(month = month, year = year) }
+        val monthBudgets = budgets.filter { it.month == month && it.year == year }
         val categoryProgressList = monthBudgets.map { b ->
             val used = monthTx
                 .filter { tx ->
@@ -747,7 +778,7 @@ class DompetKuViewModel @JvmOverloads constructor(
                 selectedYear = year,
                 selectedFilter = filter,
                 allTransactions = transactions,
-                allBudgets = monthBudgets,
+                allBudgets = budgets,
                 monthTransactions = monthTx,
                 filteredTransactions = filteredTx,
                 totalIncome = totalInc,

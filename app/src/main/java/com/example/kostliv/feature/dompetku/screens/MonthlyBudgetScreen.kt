@@ -171,6 +171,24 @@ fun MonthlyBudgetScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (!uiState.errorMessage.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = DompetKuColors.DeleteButtonBg)
+                ) {
+                    Text(
+                        text = uiState.errorMessage,
+                        fontSize = 12.sp,
+                        color = DompetKuColors.DeleteButtonText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
             // CATEGORY BUDGET CARDS LIST
             Column(
                 modifier = Modifier
