@@ -190,6 +190,7 @@ fun AppNavigation(
             currentScreen = "welcome"
             currentTab = "home"
             splitBillViewModel.clearBills()
+            dompetKuViewModel.clearData()
 
             authViewModel.consumeLogoutCompleted()
         }
@@ -200,6 +201,7 @@ fun AppNavigation(
             profileEmail = authUiState.userEmail
             profileName = authUiState.userName
             splitBillViewModel.fetchSplitBills()
+            dompetKuViewModel.fetchDompetKuData()
 
             currentScreen = "home"
             currentTab = "home"
@@ -740,6 +742,7 @@ fun AppNavigation(
                                 profileName = profileName,
                                 remainingMoney = remainingMoney,
                                 dailyAllowance = dailyAllowance,
+                                hasBudget = dompetKuUiState.totalBudgetLimit > 0L,
                                 todoItems = todoItems,
                                 scheduleItems = scheduleItems,
 

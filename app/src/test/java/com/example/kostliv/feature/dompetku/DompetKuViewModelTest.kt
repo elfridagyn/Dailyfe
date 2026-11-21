@@ -3,46 +3,51 @@ package com.example.kostliv.feature.dompetku
 import com.example.kostliv.feature.dompetku.model.TransactionCategory
 import com.example.kostliv.feature.dompetku.model.TransactionFilter
 import com.example.kostliv.feature.dompetku.model.TransactionType
+import com.example.kostliv.feature.dompetku.model.toDomain
+import com.example.kostliv.feature.dompetku.model.toEntity
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DompetKuViewModelTest {
 
     @Test
-    fun initialDummyData_isMathematicallyConsistentWithScreenshots() {
-        val viewModel = DompetKuViewModel()
+    fun initialState_hasNoDummyData() {
+        val viewModel = DompetKuViewModel(enableRemoteSync = false)
         val state = viewModel.uiState.value
 
-        assertEquals(11, state.selectedMonth)
-        assertEquals(2026, state.selectedYear)
-        assertEquals(1_500_000L, state.totalIncome)
-        assertEquals(250_000L, state.totalExpense)
-        assertEquals(1_250_000L, state.balance)
-        assertEquals(1_200_000L, state.totalBudgetLimit)
-        assertEquals(250_000L, state.totalBudgetUsed)
-        assertEquals(950_000L, state.totalBudgetRemaining)
-        assertEquals(21, state.budgetUsedPercent)
+        assertTrue(state.allTransactions.isEmpty())
+        assertTrue(state.allBudgets.isEmpty())
+        assertEquals(0L, state.totalIncome)
+        assertEquals(0L, state.totalExpense)
+        assertEquals(0L, state.balance)
+        assertEquals(0L, state.totalBudgetLimit)
     }
 
     @Test
-    fun filterMakan_returnsOnlyFoodTransactionsTotaling120k() {
-        val viewModel = DompetKuViewModel()
-        viewModel.selectFilter(TransactionFilter.FOOD)
-        val state = viewModel.uiState.value
+    fun crudTransaction_createReadUpdateDelete_updatesBalanceAndBudgetCorrectly() {
+        val viewModel = DompetKuViewModel(enableRemoteSync = false)
+        viewModel.selectMonthYear(11, 2026)
+        viewModel.saveCategoryBudget(TransactionCategory.MAKANAN, 600_000L)
 
-        assertEquals(TransactionFilter.FOOD, state.selectedFilter)
-        assertEquals(3, state.filteredTransactions.size)
-        assertEquals(120_000L, state.filteredCategoryExpenseTotal)
-    }
+        // 1. Create Income Rp1.500.000
+        viewModel.addTransaction(
+            type = TransactionType.INCOME,
+            title = "Kiriman orang tua",
+            amount = 1_500_000L,
+            category = TransactionCategory.UANG_BULANAN,
+            day = 1,
+            month = 11,
+            year = 2026,
+            notes = "Uang bulanan",
+            receiptUri = null,
+            receiptFileName = null
+        )
 
-    @Test
-    fun addEditDeleteTransaction_updatesBalanceAndBudgetCorrectly() {
-        val viewModel = DompetKuViewModel()
-
-        // 1. Add Expense Rp50.000 in Makanan
+        // 2. Create Expense Rp50.000 in Makanan
         viewModel.addTransaction(
             type = TransactionType.EXPENSE,
             title = "Makan malam ayam bakar",
@@ -57,49 +62,91 @@ class DompetKuViewModelTest {
         )
 
         var state = viewModel.uiState.value
-        assertEquals(300_000L, state.totalExpense)
-        assertEquals(1_200_000L, state.balance)
-        assertEquals(170_000L, viewModel.getCategoryUsedAmount(TransactionCategory.MAKANAN))
+        assertEquals(2, state.allTransactions.size)
+        assertEquals(1_500_000L, state.totalIncome)
+        assertEquals(50_000L, state.totalExpense)
+        assertEquals(1_450_000L, state.balance)
+        assertEquals(50_000L, viewModel.getCategoryUsedAmount(TransactionCategory.MAKANAN))
+        assertEquals(550_000L, state.totalBudgetRemaining)
 
-        // 2. Edit tx_nov_1 from Rp18.000 to Rp28.000
+        val expenseTx = state.allTransactions.first { it.type == TransactionType.EXPENSE }
+
+        // 3. Update Expense from Rp50.000 to Rp80.000
         viewModel.updateTransaction(
-            transactionId = "tx_nov_1",
+            transactionId = expenseTx.id,
             type = TransactionType.EXPENSE,
-            title = "Makan siang warteg",
-            amount = 28_000L,
+            title = "Makan malam ayam bakar",
+            amount = 80_000L,
             category = TransactionCategory.MAKANAN,
-            day = 1,
+            day = 4,
             month = 11,
             year = 2026,
-            notes = "Nasi ayam + telur",
+            notes = "Ayam bakar + minuman",
             receiptUri = null,
-            receiptFileName = "kantn_02nov.jpg"
+            receiptFileName = null
         )
 
         state = viewModel.uiState.value
-        assertEquals(310_000L, state.totalExpense)
-        assertEquals(1_190_000L, state.balance)
-        assertNotNull(viewModel.getTransactionById("tx_nov_1"))
-        assertEquals(28_000L, viewModel.getTransactionById("tx_nov_1")?.amount)
+        assertEquals(80_000L, state.totalExpense)
+        assertEquals(1_420_000L, state.balance)
+        assertNotNull(viewModel.getTransactionById(expenseTx.id))
+        assertEquals(80_000L, viewModel.getTransactionById(expenseTx.id)?.amount)
 
-        // 3. Delete tx_nov_1 (Rp28.000)
-        viewModel.deleteTransaction("tx_nov_1")
+        // 4. Delete Expense
+        viewModel.deleteTransaction(expenseTx.id)
         state = viewModel.uiState.value
-        assertNull(viewModel.getTransactionById("tx_nov_1"))
-        assertEquals(282_000L, state.totalExpense)
-        assertEquals(1_218_000L, state.balance)
+        assertNull(viewModel.getTransactionById(expenseTx.id))
+        assertEquals(0L, state.totalExpense)
+        assertEquals(1_500_000L, state.balance)
     }
 
     @Test
-    fun saveCategoryBudget_updatesLimitWithoutDuplicating() {
-        val viewModel = DompetKuViewModel()
-        val initialBudgetCount = viewModel.uiState.value.categoryBudgetProgressList.size
+    fun crudCategoryBudget_createUpdateDelete_worksWithoutDuplicating() {
+        val viewModel = DompetKuViewModel(enableRemoteSync = false)
 
+        // Create budget
+        viewModel.saveCategoryBudget(TransactionCategory.MAKANAN, 600_000L)
+        assertEquals(1, viewModel.uiState.value.categoryBudgetProgressList.size)
+        assertEquals(600_000L, viewModel.getCategoryBudgetLimit(TransactionCategory.MAKANAN))
+
+        // Update budget (should not duplicate)
         viewModel.saveCategoryBudget(TransactionCategory.MAKANAN, 750_000L)
-
-        val state = viewModel.uiState.value
-        assertEquals(initialBudgetCount, state.categoryBudgetProgressList.size)
+        assertEquals(1, viewModel.uiState.value.categoryBudgetProgressList.size)
         assertEquals(750_000L, viewModel.getCategoryBudgetLimit(TransactionCategory.MAKANAN))
-        assertEquals(1_350_000L, state.totalBudgetLimit)
+        assertEquals(750_000L, viewModel.uiState.value.totalBudgetLimit)
+
+        // Delete budget
+        viewModel.deleteCategoryBudget(TransactionCategory.MAKANAN)
+        assertEquals(0, viewModel.uiState.value.categoryBudgetProgressList.size)
+        assertEquals(0L, viewModel.getCategoryBudgetLimit(TransactionCategory.MAKANAN))
+    }
+
+    @Test
+    fun supabaseEntityMapping_roundTripsTransactionAndBudget() {
+        val viewModel = DompetKuViewModel(enableRemoteSync = false)
+        viewModel.addTransaction(
+            type = TransactionType.EXPENSE,
+            title = "Ojek kampus",
+            amount = 15_000L,
+            category = TransactionCategory.TRANSPORTASI,
+            day = 21,
+            month = 11,
+            year = 2026,
+            notes = "Ke gedung kuliah",
+            receiptUri = null,
+            receiptFileName = null
+        )
+        val domainTx = viewModel.uiState.value.allTransactions.first()
+        val entity = domainTx.toEntity(userId = "user-123")
+        assertEquals("2026-11-21", entity.transactionDate)
+        assertEquals("expense", entity.type)
+
+        val mappedBack = entity.toDomain()
+        assertEquals(domainTx.id, mappedBack.id)
+        assertEquals(domainTx.amount, mappedBack.amount)
+        assertEquals(TransactionCategory.TRANSPORTASI, mappedBack.category)
+        assertEquals(21, mappedBack.day)
+        assertEquals(11, mappedBack.month)
+        assertEquals(2026, mappedBack.year)
     }
 }

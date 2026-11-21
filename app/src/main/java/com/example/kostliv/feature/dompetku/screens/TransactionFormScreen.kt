@@ -126,7 +126,9 @@ fun TransactionFormScreen(
     }
 
     var selectedDay by remember(existingTransaction) {
-        mutableIntStateOf(existingTransaction?.day ?: 1)
+        mutableIntStateOf(
+            existingTransaction?.day ?: java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH)
+        )
     }
     var selectedMonth by remember(existingTransaction, defaultMonth) {
         mutableIntStateOf(existingTransaction?.month ?: defaultMonth)

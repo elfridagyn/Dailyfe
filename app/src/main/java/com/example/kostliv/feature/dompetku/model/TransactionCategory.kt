@@ -44,7 +44,7 @@ enum class TransactionCategory(
     LAUNDRY(
         displayName = "Laundry",
         shortName = "Laundry",
-        budgetGroupName = "Kebutuhan kos",
+        budgetGroupName = "Laundry",
         type = TransactionType.EXPENSE,
         filterGroup = TransactionFilter.OTHER
     ),

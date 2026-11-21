@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kostliv.feature.dompetku.components.CategoryPastelIconBadge
@@ -156,7 +157,11 @@ fun MonthlyBudgetScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Sisa ${formatRupiah(uiState.totalBudgetRemaining)} · Terpakai ${uiState.budgetUsedPercent}%",
+                        text = if (uiState.totalBudgetLimit > 0L) {
+                            "Sisa ${formatRupiah(uiState.totalBudgetRemaining)} · Terpakai ${uiState.budgetUsedPercent}%"
+                        } else {
+                            "Anggaran belum diatur · Sisa saldo ${formatRupiah(uiState.totalBudgetRemaining)}"
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = DompetKuColors.TextRoseAccent
@@ -166,6 +171,24 @@ fun MonthlyBudgetScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (!uiState.errorMessage.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = DompetKuColors.DeleteButtonBg)
+                ) {
+                    Text(
+                        text = uiState.errorMessage,
+                        fontSize = 12.sp,
+                        color = DompetKuColors.DeleteButtonText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
             // CATEGORY BUDGET CARDS LIST
             Column(
                 modifier = Modifier
@@ -173,11 +196,42 @@ fun MonthlyBudgetScreen(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                uiState.categoryBudgetProgressList.forEach { item ->
-                    CategoryBudgetItemCard(
-                        item = item,
-                        onClick = { onOpenCategoryBudget(item.budget.category) }
-                    )
+                if (uiState.categoryBudgetProgressList.isEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Belum ada anggaran kategori",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DompetKuColors.TextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Tekan 'Tambah / edit anggaran' di bawah untuk mengatur batas anggaranmu.",
+                                fontSize = 12.sp,
+                                color = DompetKuColors.TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    uiState.categoryBudgetProgressList.forEach { item ->
+                        CategoryBudgetItemCard(
+                            item = item,
+                            onClick = { onOpenCategoryBudget(item.budget.category) }
+                        )
+                    }
                 }
             }
 
