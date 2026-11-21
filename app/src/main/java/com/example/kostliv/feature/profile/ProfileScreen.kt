@@ -65,10 +65,13 @@ fun ProfileScreen(
     profileName: String,
     profileEmail: String,
     profileImageUri: Uri?,
+    completedTaskCount: Int,
+    completedHabitCount: Int,
+    totalHabitCount: Int,
     onEditProfile: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
-) {
+){
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -203,18 +206,18 @@ fun ProfileScreen(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         ProfileStat(
                             modifier = Modifier.weight(1f),
-                            value = "12",
+                            value = completedTaskCount.toString(),
                             label = "Tugas selesai"
                         )
                         ProfileStat(
                             modifier = Modifier.weight(1f),
-                            value = "7",
-                            label = "Hari produktif"
+                            value = completedHabitCount.toString(),
+                            label = "Habit hari ini"
                         )
                         ProfileStat(
                             modifier = Modifier.weight(1f),
-                            value = "5",
-                            label = "Kebiasaan"
+                            value = totalHabitCount.toString(),
+                            label = "Total habit"
                         )
                     }
                 }

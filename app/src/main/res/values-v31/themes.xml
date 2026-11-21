@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KostLiv" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#E98FA8</item>
+        <item name="android:windowSplashScreenBackground">#E98FA8</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_screen_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>

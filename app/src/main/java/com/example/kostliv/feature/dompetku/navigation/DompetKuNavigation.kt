@@ -1,10 +1,19 @@
 package com.example.kostliv.feature.dompetku.navigation
 
-import androidx.activity.compose.BackHandler
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.kostliv.feature.dompetku.model.TransactionCategory
+import com.example.kostliv.feature.dompetku.model.TransactionType
 import com.example.kostliv.feature.dompetku.screens.CategoryBudgetScreen
 import com.example.kostliv.feature.dompetku.screens.DompetKuScreen
 import com.example.kostliv.feature.dompetku.screens.MonthlyBudgetScreen
@@ -13,51 +22,179 @@ import com.example.kostliv.feature.dompetku.screens.TransactionFormScreen
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuScreenRoute
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
 
+private object DompetKuNavRoutes {
+    const val DASHBOARD = "dompetku_dashboard"
+    const val DETAIL = "dompetku_detail/{transactionId}"
+    const val FORM = "dompetku_form?isEdit={isEdit}&transactionId={transactionId}&type={type}"
+    const val MONTHLY_BUDGET = "dompetku_monthly_budget"
+    const val CATEGORY_BUDGET = "dompetku_category_budget/{categoryName}"
+
+    fun detail(transactionId: String): String = "dompetku_detail/${Uri.encode(transactionId)}"
+
+    fun form(
+        isEdit: Boolean = false,
+        transactionId: String? = null,
+        type: TransactionType = TransactionType.EXPENSE
+    ): String {
+        val txPart = if (transactionId != null) Uri.encode(transactionId) else ""
+        return "dompetku_form?isEdit=$isEdit&transactionId=$txPart&type=${type.name}"
+    }
+
+    fun categoryBudget(category: TransactionCategory): String =
+        "dompetku_category_budget/${category.name}"
+}
+
 @Composable
 fun DompetKuNavigation(
     viewModel: DompetKuViewModel,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val navController = rememberNavController()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
 
-    BackHandler(enabled = !uiState.isRootDashboard) {
-        viewModel.navigateBack()
+    // Sinkronkan route aktif NavController ke ViewModel (agar isRootDashboard di AppNavigation akurat)
+    LaunchedEffect(currentBackStackEntry) {
+        val destinationRoute = currentBackStackEntry?.destination?.route ?: return@LaunchedEffect
+        val args = currentBackStackEntry?.arguments
+        val mappedRoute = when {
+            destinationRoute == DompetKuNavRoutes.DASHBOARD -> DompetKuScreenRoute.Dashboard
+            destinationRoute.startsWith("dompetku_detail/") -> {
+                val txId = args?.getString("transactionId").orEmpty()
+                DompetKuScreenRoute.Detail(txId)
+            }
+            destinationRoute.startsWith("dompetku_form") -> {
+                val isEdit = args?.getBoolean("isEdit") ?: false
+                val txId = args?.getString("transactionId")?.takeIf { it.isNotBlank() }
+                val typeName = args?.getString("type") ?: TransactionType.EXPENSE.name
+                val type = runCatching { TransactionType.valueOf(typeName) }
+                    .getOrDefault(TransactionType.EXPENSE)
+                DompetKuScreenRoute.Form(isEdit = isEdit, editTransactionId = txId, initialType = type)
+            }
+            destinationRoute == DompetKuNavRoutes.MONTHLY_BUDGET -> DompetKuScreenRoute.MonthlyBudgetRoute
+            destinationRoute.startsWith("dompetku_category_budget/") -> {
+                val catName = args?.getString("categoryName") ?: TransactionCategory.MAKANAN.name
+                val category = runCatching { TransactionCategory.valueOf(catName) }
+                    .getOrDefault(TransactionCategory.MAKANAN)
+                DompetKuScreenRoute.CategoryBudgetRoute(category)
+            }
+            else -> DompetKuScreenRoute.Dashboard
+        }
+        viewModel.syncCurrentRoute(mappedRoute)
     }
 
-    when (val route = uiState.currentRoute) {
-        is DompetKuScreenRoute.Dashboard -> {
+    // Tangani navigasi yang dipicu dari luar (misal tombol '+' di DynamicBottomBar / tab finance)
+    LaunchedEffect(uiState.currentRoute) {
+        val currentNavRoute = navController.currentBackStackEntry?.destination?.route
+        when (val target = uiState.currentRoute) {
+            is DompetKuScreenRoute.Dashboard -> {
+                if (currentNavRoute != null && currentNavRoute != DompetKuNavRoutes.DASHBOARD) {
+                    navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+                }
+            }
+            is DompetKuScreenRoute.Form -> {
+                if (currentNavRoute == null || !currentNavRoute.startsWith("dompetku_form")) {
+                    navController.navigate(
+                        DompetKuNavRoutes.form(
+                            isEdit = target.isEdit,
+                            transactionId = target.editTransactionId,
+                            type = target.initialType
+                        )
+                    ) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = DompetKuNavRoutes.DASHBOARD,
+        modifier = modifier
+    ) {
+        composable(DompetKuNavRoutes.DASHBOARD) {
             DompetKuScreen(
                 uiState = uiState,
                 onSelectFilter = viewModel::selectFilter,
                 onSelectMonthYear = viewModel::selectMonthYear,
-                onTransactionClick = viewModel::openTransactionDetail,
-                onOpenMonthlyBudget = viewModel::openMonthlyBudget,
-                onOpenAddExpense = viewModel::openAddExpenseForm,
-                onOpenAddIncome = viewModel::openAddIncomeForm,
-                modifier = modifier
+                onTransactionClick = { txId ->
+                    navController.navigate(DompetKuNavRoutes.detail(txId))
+                },
+                onOpenMonthlyBudget = {
+                    navController.navigate(DompetKuNavRoutes.MONTHLY_BUDGET)
+                },
+                onOpenAddExpense = {
+                    navController.navigate(
+                        DompetKuNavRoutes.form(isEdit = false, type = TransactionType.EXPENSE)
+                    )
+                },
+                onOpenAddIncome = {
+                    navController.navigate(
+                        DompetKuNavRoutes.form(isEdit = false, type = TransactionType.INCOME)
+                    )
+                }
             )
         }
 
-        is DompetKuScreenRoute.Detail -> {
-            val transaction = viewModel.getTransactionById(route.transactionId)
+        composable(
+            route = DompetKuNavRoutes.DETAIL,
+            arguments = listOf(
+                navArgument("transactionId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val txId = backStackEntry.arguments?.getString("transactionId").orEmpty()
+            val transaction = viewModel.getTransactionById(txId)
             TransactionDetailScreen(
                 transaction = transaction,
-                onBackClick = { viewModel.navigateBack() },
-                onEditClick = { txId -> viewModel.openEditTransactionForm(txId) },
-                onDeleteConfirm = { txId -> viewModel.deleteTransaction(txId) },
-                modifier = modifier
+                onBackClick = { navController.popBackStack() },
+                onEditClick = { id ->
+                    val txType = viewModel.getTransactionById(id)?.type ?: TransactionType.EXPENSE
+                    navController.navigate(
+                        DompetKuNavRoutes.form(isEdit = true, transactionId = id, type = txType)
+                    )
+                },
+                onDeleteConfirm = { id ->
+                    viewModel.deleteTransaction(id)
+                    navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+                }
             )
         }
 
-        is DompetKuScreenRoute.Form -> {
-            val existingTx = route.editTransactionId?.let { viewModel.getTransactionById(it) }
+        composable(
+            route = DompetKuNavRoutes.FORM,
+            arguments = listOf(
+                navArgument("isEdit") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+                navArgument("transactionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("type") {
+                    type = NavType.StringType
+                    defaultValue = TransactionType.EXPENSE.name
+                }
+            )
+        ) { backStackEntry ->
+            val args = backStackEntry.arguments
+            val isEdit = args?.getBoolean("isEdit") ?: false
+            val editTxId = args?.getString("transactionId")?.takeIf { it.isNotBlank() }
+            val typeName = args?.getString("type") ?: TransactionType.EXPENSE.name
+            val initialType = runCatching { TransactionType.valueOf(typeName) }
+                .getOrDefault(TransactionType.EXPENSE)
+            val existingTx = editTxId?.let { viewModel.getTransactionById(it) }
+
             TransactionFormScreen(
-                isEdit = route.isEdit,
+                isEdit = isEdit,
                 existingTransaction = existingTx,
-                initialType = route.initialType,
+                initialType = initialType,
                 defaultMonth = uiState.selectedMonth,
                 defaultYear = uiState.selectedYear,
-                onBackClick = { viewModel.navigateBack() },
+                onBackClick = { navController.popBackStack() },
                 onSaveNew = { type, title, amount, category, day, month, year, notes, receiptUri, receiptFileName ->
                     viewModel.addTransaction(
                         type = type,
@@ -71,6 +208,7 @@ fun DompetKuNavigation(
                         receiptUri = receiptUri,
                         receiptFileName = receiptFileName
                     )
+                    navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
                 },
                 onSaveEdit = { id, type, title, amount, category, day, month, year, notes, receiptUri, receiptFileName ->
                     viewModel.updateTransaction(
@@ -86,32 +224,45 @@ fun DompetKuNavigation(
                         receiptUri = receiptUri,
                         receiptFileName = receiptFileName
                     )
-                },
-                modifier = modifier
+                    navController.popBackStack()
+                }
             )
         }
 
-        is DompetKuScreenRoute.MonthlyBudgetRoute -> {
+        composable(DompetKuNavRoutes.MONTHLY_BUDGET) {
             MonthlyBudgetScreen(
                 uiState = uiState,
-                onBackClick = { viewModel.navigateBack() },
+                onBackClick = { navController.popBackStack() },
                 onSelectMonthYear = viewModel::selectMonthYear,
-                onOpenCategoryBudget = { category -> viewModel.openCategoryBudget(category) },
-                onSaveBudgetConfirm = { viewModel.openDashboard() },
-                modifier = modifier
+                onOpenCategoryBudget = { category ->
+                    navController.navigate(DompetKuNavRoutes.categoryBudget(category))
+                },
+                onSaveBudgetConfirm = {
+                    navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+                }
             )
         }
 
-        is DompetKuScreenRoute.CategoryBudgetRoute -> {
+        composable(
+            route = DompetKuNavRoutes.CATEGORY_BUDGET,
+            arguments = listOf(
+                navArgument("categoryName") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val catName = backStackEntry.arguments?.getString("categoryName")
+                ?: TransactionCategory.MAKANAN.name
+            val initialCategory = runCatching { TransactionCategory.valueOf(catName) }
+                .getOrDefault(TransactionCategory.MAKANAN)
+
             CategoryBudgetScreen(
-                initialCategory = route.initialCategory,
+                initialCategory = initialCategory,
                 getCategoryLimit = { category -> viewModel.getCategoryBudgetLimit(category) },
                 getCategoryUsed = { category -> viewModel.getCategoryUsedAmount(category) },
-                onBackClick = { viewModel.navigateBack() },
+                onBackClick = { navController.popBackStack() },
                 onSaveBudget = { category, limit ->
                     viewModel.saveCategoryBudget(category, limit)
-                },
-                modifier = modifier
+                    navController.popBackStack()
+                }
             )
         }
     }

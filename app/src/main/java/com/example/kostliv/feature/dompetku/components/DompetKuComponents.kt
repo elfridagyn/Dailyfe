@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.LocalLaundryService
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material3.AlertDialog
@@ -243,7 +244,7 @@ fun CategoryPastelIconBadge(
         category == TransactionCategory.TRANSPORTASI -> Triple(
             DompetKuColors.CatTransportBg,
             DompetKuColors.CatTransportTint,
-            Icons.Outlined.ArrowDownward
+            Icons.Outlined.DirectionsBus
         )
         category == TransactionCategory.KEBUTUHAN_KOS -> Triple(
             DompetKuColors.CatKosBg,
@@ -268,7 +269,7 @@ fun CategoryPastelIconBadge(
         else -> Triple(
             DompetKuColors.CatOtherBg,
             DompetKuColors.CatOtherTint,
-            Icons.Outlined.DirectionsBus
+            Icons.Outlined.MoreHoriz
         )
     }
 
@@ -587,7 +588,8 @@ fun RealCalendarDatePickerDialog(
     initialMonth: Int,
     initialYear: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int, Int, Int) -> Unit
+    onConfirm: (Int, Int, Int) -> Unit,
+    titleText: String? = "Pilih Tanggal Transaksi"
 ) {
     var displayedMonth by remember { mutableIntStateOf(initialMonth.coerceIn(1, 12)) }
     var displayedYear by remember { mutableIntStateOf(initialYear) }
@@ -613,13 +615,15 @@ fun RealCalendarDatePickerDialog(
         containerColor = Color.White,
         title = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Pilih Tanggal Transaksi",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DompetKuColors.TextPrimary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                if (titleText != null) {
+                    Text(
+                        text = titleText,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DompetKuColors.TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 // Month & Year Navigation Bar
                 Row(
                     modifier = Modifier

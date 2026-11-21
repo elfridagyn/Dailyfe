@@ -1,6 +1,8 @@
 package com.example.kostliv.feature.dompetku.viewmodel
 
 import android.net.Uri
+import java.text.SimpleDateFormat
+import java.util.Locale
 import androidx.lifecycle.ViewModel
 import com.example.kostliv.feature.dompetku.model.CategoryBudgetProgress
 import com.example.kostliv.feature.dompetku.model.MonthlyBudget
@@ -70,7 +72,7 @@ class DompetKuViewModel : ViewModel() {
 
     private fun loadInitialDummyData() {
         val dummyTransactions = listOf(
-            // November 2026 (matches the 8 reference screenshots)
+
             Transaction(
                 id = "tx_nov_1",
                 type = TransactionType.EXPENSE,
@@ -303,26 +305,9 @@ class DompetKuViewModel : ViewModel() {
         }
     }
 
-    fun navigateBack(): Boolean {
-        return if (navigationBackStack.isNotEmpty()) {
-            val previous = navigationBackStack.removeLast()
-            _uiState.update { it.copy(currentRoute = previous) }
-            true
-        } else if (_uiState.value.currentRoute !is DompetKuScreenRoute.Dashboard) {
-            _uiState.update { it.copy(currentRoute = DompetKuScreenRoute.Dashboard) }
-            true
-        } else {
-            false
-        }
-    }
-
     fun openDashboard() {
         navigationBackStack.clear()
         _uiState.update { it.copy(currentRoute = DompetKuScreenRoute.Dashboard) }
-    }
-
-    fun openTransactionDetail(transactionId: String) {
-        navigateTo(DompetKuScreenRoute.Detail(transactionId))
     }
 
     fun openAddExpenseForm() {
@@ -335,33 +320,10 @@ class DompetKuViewModel : ViewModel() {
         )
     }
 
-    fun openAddIncomeForm() {
-        navigateTo(
-            DompetKuScreenRoute.Form(
-                isEdit = false,
-                editTransactionId = null,
-                initialType = TransactionType.INCOME
-            )
-        )
-    }
-
-    fun openEditTransactionForm(transactionId: String) {
-        val tx = getTransactionById(transactionId) ?: return
-        navigateTo(
-            DompetKuScreenRoute.Form(
-                isEdit = true,
-                editTransactionId = tx.id,
-                initialType = tx.type
-            )
-        )
-    }
-
-    fun openMonthlyBudget() {
-        navigateTo(DompetKuScreenRoute.MonthlyBudgetRoute)
-    }
-
-    fun openCategoryBudget(category: TransactionCategory = TransactionCategory.MAKANAN) {
-        navigateTo(DompetKuScreenRoute.CategoryBudgetRoute(category))
+    fun syncCurrentRoute(route: DompetKuScreenRoute) {
+        if (_uiState.value.currentRoute != route) {
+            _uiState.update { it.copy(currentRoute = route) }
+        }
     }
 
     // ------------------- QUERIES -------------------
@@ -477,6 +439,57 @@ class DompetKuViewModel : ViewModel() {
             year = year,
             filter = state.selectedFilter,
             route = DompetKuScreenRoute.Dashboard
+        )
+    }
+
+    fun addSplitBillExpense(
+        splitBillId: String,
+        title: String,
+        amount: Long,
+        date: String
+    ) {
+        if (amount <= 0L) return
+
+        val state = _uiState.value
+        val transactionId = "splitbill_$splitBillId"
+
+        // Cegah transaksi Split Bill tercatat dua kali
+        if (state.allTransactions.any { it.id == transactionId }) return
+
+        val parsedDate = try {
+            SimpleDateFormat(
+                "dd MMMM yyyy",
+                Locale.forLanguageTag("id-ID")
+            ).parse(date)
+        } catch (e: Exception) {
+            null
+        }
+
+        val calendar = java.util.Calendar.getInstance().apply {
+            if (parsedDate != null) {
+                time = parsedDate
+            }
+        }
+
+        val newTransaction = Transaction(
+            id = transactionId,
+            type = TransactionType.EXPENSE,
+            title = title,
+            amount = amount,
+            category = TransactionCategory.LAINNYA_EXPENSE,
+            day = calendar.get(java.util.Calendar.DAY_OF_MONTH),
+            month = calendar.get(java.util.Calendar.MONTH) + 1,
+            year = calendar.get(java.util.Calendar.YEAR),
+            notes = "Pengeluaran dari Split Bill"
+        )
+
+        recalculateState(
+            transactions = listOf(newTransaction) + state.allTransactions,
+            budgets = state.allBudgets,
+            month = state.selectedMonth,
+            year = state.selectedYear,
+            filter = state.selectedFilter,
+            route = state.currentRoute
         )
     }
 
