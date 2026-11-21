@@ -262,6 +262,10 @@ fun DompetKuNavigation(
                 onSaveBudget = { category, limit ->
                     viewModel.saveCategoryBudget(category, limit)
                     navController.popBackStack()
+                },
+                onDeleteBudget = { category ->
+                    viewModel.deleteCategoryBudget(category)
+                    navController.popBackStack()
                 }
             )
         }

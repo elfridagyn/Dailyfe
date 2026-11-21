@@ -173,11 +173,40 @@ fun MonthlyBudgetScreen(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                uiState.categoryBudgetProgressList.forEach { item ->
-                    CategoryBudgetItemCard(
-                        item = item,
-                        onClick = { onOpenCategoryBudget(item.budget.category) }
-                    )
+                if (uiState.categoryBudgetProgressList.isEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Belum ada anggaran kategori",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DompetKuColors.TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Tekan 'Tambah / edit anggaran' di bawah untuk mengatur batas anggaranmu.",
+                                fontSize = 12.sp,
+                                color = DompetKuColors.TextSecondary
+                            )
+                        }
+                    }
+                } else {
+                    uiState.categoryBudgetProgressList.forEach { item ->
+                        CategoryBudgetItemCard(
+                            item = item,
+                            onClick = { onOpenCategoryBudget(item.budget.category) }
+                        )
+                    }
                 }
             }
 
