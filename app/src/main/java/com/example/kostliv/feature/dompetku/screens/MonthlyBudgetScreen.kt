@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.kostliv.feature.dompetku.components.CategoryPastelIconBadge
@@ -156,7 +157,11 @@ fun MonthlyBudgetScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Sisa ${formatRupiah(uiState.totalBudgetRemaining)} · Terpakai ${uiState.budgetUsedPercent}%",
+                        text = if (uiState.totalBudgetLimit > 0L) {
+                            "Sisa ${formatRupiah(uiState.totalBudgetRemaining)} · Terpakai ${uiState.budgetUsedPercent}%"
+                        } else {
+                            "Anggaran belum diatur · Sisa saldo ${formatRupiah(uiState.totalBudgetRemaining)}"
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = DompetKuColors.TextRoseAccent
@@ -190,13 +195,15 @@ fun MonthlyBudgetScreen(
                                 text = "Belum ada anggaran kategori",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = DompetKuColors.TextPrimary
+                                color = DompetKuColors.TextPrimary,
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "Tekan 'Tambah / edit anggaran' di bawah untuk mengatur batas anggaranmu.",
                                 fontSize = 12.sp,
-                                color = DompetKuColors.TextSecondary
+                                color = DompetKuColors.TextSecondary,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }

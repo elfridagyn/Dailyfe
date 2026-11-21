@@ -720,7 +720,11 @@ class DompetKuViewModel @JvmOverloads constructor(
         }
 
         val totalBudgetLimit = monthBudgets.sumOf { it.limit }
-        val totalBudgetRemaining = (totalBudgetLimit - totalExp).coerceAtLeast(0L)
+        val totalBudgetRemaining = if (totalBudgetLimit > 0L) {
+            (totalBudgetLimit - totalExp).coerceAtLeast(0L)
+        } else {
+            balance.coerceAtLeast(0L)
+        }
         val budgetFraction = if (totalBudgetLimit > 0L) {
             (totalExp.toFloat() / totalBudgetLimit.toFloat()).coerceIn(0f, 1f)
         } else {

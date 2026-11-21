@@ -1,10 +1,13 @@
 package com.example.kostliv.feature.dompetku.navigation
 
 import android.net.Uri
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -53,6 +56,28 @@ fun DompetKuNavigation(
     val navController = rememberNavController()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
 
+    val initialDestination = remember {
+        when (val initial = uiState.currentRoute) {
+            is DompetKuScreenRoute.Form -> DompetKuNavRoutes.form(
+                isEdit = initial.isEdit,
+                transactionId = initial.editTransactionId,
+                type = initial.initialType
+            )
+            else -> DompetKuNavRoutes.DASHBOARD
+        }
+    }
+
+    val navigateToDashboard: () -> Unit = {
+        viewModel.openDashboard()
+        val popped = navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+        if (!popped) {
+            navController.navigate(DompetKuNavRoutes.DASHBOARD) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
     // Sinkronkan route aktif NavController ke ViewModel (agar isRootDashboard di AppNavigation akurat)
     LaunchedEffect(currentBackStackEntry) {
         val destinationRoute = currentBackStackEntry?.destination?.route ?: return@LaunchedEffect
@@ -89,7 +114,13 @@ fun DompetKuNavigation(
         when (val target = uiState.currentRoute) {
             is DompetKuScreenRoute.Dashboard -> {
                 if (currentNavRoute != null && currentNavRoute != DompetKuNavRoutes.DASHBOARD) {
-                    navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+                    val popped = navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+                    if (!popped) {
+                        navController.navigate(DompetKuNavRoutes.DASHBOARD) {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                 }
             }
             is DompetKuScreenRoute.Form -> {
@@ -111,7 +142,11 @@ fun DompetKuNavigation(
 
     NavHost(
         navController = navController,
-        startDestination = DompetKuNavRoutes.DASHBOARD,
+        startDestination = initialDestination,
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
         modifier = modifier
     ) {
         composable(DompetKuNavRoutes.DASHBOARD) {
@@ -194,7 +229,11 @@ fun DompetKuNavigation(
                 initialType = initialType,
                 defaultMonth = uiState.selectedMonth,
                 defaultYear = uiState.selectedYear,
-                onBackClick = { navController.popBackStack() },
+                onBackClick = {
+                    if (!navController.popBackStack()) {
+                        navigateToDashboard()
+                    }
+                },
                 onSaveNew = { type, title, amount, category, day, month, year, notes, receiptUri, receiptFileName ->
                     viewModel.addTransaction(
                         type = type,
@@ -208,7 +247,7 @@ fun DompetKuNavigation(
                         receiptUri = receiptUri,
                         receiptFileName = receiptFileName
                     )
-                    navController.popBackStack(DompetKuNavRoutes.DASHBOARD, inclusive = false)
+                    navigateToDashboard()
                 },
                 onSaveEdit = { id, type, title, amount, category, day, month, year, notes, receiptUri, receiptFileName ->
                     viewModel.updateTransaction(

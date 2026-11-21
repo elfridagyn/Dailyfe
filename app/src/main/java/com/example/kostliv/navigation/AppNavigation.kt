@@ -740,6 +740,7 @@ fun AppNavigation(
                                 profileName = profileName,
                                 remainingMoney = remainingMoney,
                                 dailyAllowance = dailyAllowance,
+                                hasBudget = dompetKuUiState.totalBudgetLimit > 0L,
                                 todoItems = todoItems,
                                 scheduleItems = scheduleItems,
 

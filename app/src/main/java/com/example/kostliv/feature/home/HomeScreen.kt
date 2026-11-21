@@ -55,7 +55,8 @@ fun HomeScreen(
     todoItems: List<TodoItem>,
     scheduleItems: List<ScheduleItem>,
     onFeatureClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasBudget: Boolean = true
 ) {
     val locale = Locale("id", "ID")
 
@@ -222,7 +223,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(22.dp))
 
                 Text(
-                    text = "Sisa anggaran bulan ini",
+                    text = if (hasBudget) "Sisa anggaran bulan ini" else "Sisa saldo bulan ini",
                     color = Color.White,
                     fontSize = 13.sp
                 )
@@ -238,19 +239,38 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.22f)
-                ) {
-                    Text(
-                        text = "Jatah hari ini ${formatRupiah(dailyAllowance)}",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 5.dp
+                if (hasBudget) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.22f)
+                    ) {
+                        Text(
+                            text = "Jatah hari ini ${formatRupiah(dailyAllowance)}",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = 5.dp
+                            )
                         )
-                    )
+                    }
+                } else {
+                    Surface(
+                        onClick = { onFeatureClick("dompetku") },
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.26f)
+                    ) {
+                        Text(
+                            text = "Atur anggaran >",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(
+                                horizontal = 12.dp,
+                                vertical = 5.dp
+                            )
+                        )
+                    }
                 }
             }
 
