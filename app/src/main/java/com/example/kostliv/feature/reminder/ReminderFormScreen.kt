@@ -4,11 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -196,12 +199,18 @@ private fun FormHeader(title: String, onBack: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                .clickable(onClick = onBack),
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+            Icon(
+                imageVector = Icons.Default.ChevronLeft,
+                contentDescription = "Kembali",
+                tint = ReminderColors.RosePink,
+                modifier = Modifier.size(26.dp)
+            )
         }
         Spacer(Modifier.width(16.dp))
         Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)

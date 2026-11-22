@@ -127,6 +127,9 @@ dependencies {
     // Material Icons
     implementation("androidx.compose.material:material-icons-extended")
 
+    // Biometric
+    implementation("androidx.biometric:biometric:1.1.0")
+
     // Testing
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

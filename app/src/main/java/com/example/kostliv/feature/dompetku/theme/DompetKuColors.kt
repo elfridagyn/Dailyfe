@@ -6,6 +6,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import com.example.kostliv.feature.profile.SettingsManager
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -87,9 +88,54 @@ fun formatRupiah(
     withSign: Boolean = false,
     isExpense: Boolean = false
 ): String {
-    val formatter = NumberFormat.getInstance(Locale.forLanguageTag("id-ID"))
-    val absValue = abs(amount)
-    val formatted = "Rp${formatter.format(absValue)}"
+    val hide = SettingsManager.isHideBalanceEnabled()
+    val currencySetting = SettingsManager.getCurrencySetting()
+
+    val symbol: String
+    val convertedAmount: Double
+
+    when {
+        currencySetting.contains("USD") -> {
+            symbol = "$"
+            convertedAmount = amount / 15500.0
+        }
+        currencySetting.contains("EUR") -> {
+            symbol = "€"
+            convertedAmount = amount / 16800.0
+        }
+        currencySetting.contains("SGD") -> {
+            symbol = "S$"
+            convertedAmount = amount / 11500.0
+        }
+        else -> {
+            symbol = "Rp"
+            convertedAmount = amount.toDouble()
+        }
+    }
+
+    if (hide) {
+        return "$symbol •••••••"
+    }
+
+    val tag = when (symbol) {
+        "$" -> Locale.US
+        "€" -> Locale.GERMANY
+        "S$" -> Locale.SIMPLIFIED_CHINESE
+        else -> Locale.forLanguageTag("id-ID")
+    }
+
+    val formatter = NumberFormat.getInstance(tag).apply {
+        if (symbol != "Rp") {
+            maximumFractionDigits = 2
+            minimumFractionDigits = 0
+        } else {
+            maximumFractionDigits = 0
+        }
+    }
+
+    val formattedNumber = formatter.format(abs(convertedAmount))
+    val formatted = "$symbol$formattedNumber"
+
     return when {
         !withSign -> formatted
         isExpense -> "-$formatted"
