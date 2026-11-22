@@ -70,6 +70,10 @@ import com.example.kostliv.feature.journal.viewmodel.JournalViewModel
 
 import com.example.kostliv.feature.profile.EditProfileScreen
 import com.example.kostliv.feature.profile.ProfileScreen
+import com.example.kostliv.feature.profile.NotificationScreen
+import com.example.kostliv.feature.profile.PrivacySecurityScreen
+import com.example.kostliv.feature.profile.AppSettingsScreen
+import com.example.kostliv.feature.profile.HelpScreen
 
 import com.example.kostliv.feature.splitbill.SplitBillNavHost
 import com.example.kostliv.feature.splitbill.viewmodel.SplitBillViewModel
@@ -152,6 +156,14 @@ fun AppNavigation(
 
     var profileImageUri by remember {
         mutableStateOf<Uri?>(null)
+    }
+
+    var hideBalance by remember {
+        mutableStateOf(false)
+    }
+
+    var currentCurrency by remember {
+        mutableStateOf("IDR (Rp)")
     }
 
     // DATA SPLIT BILL
@@ -369,6 +381,10 @@ fun AppNavigation(
             "journal_form" -> "journal"
 
             "edit_profile" -> "profile"
+            "notifications" -> "profile"
+            "privacy_security" -> "profile"
+            "app_settings" -> "profile"
+            "help" -> "profile"
 
             "profile",
             "habit",
@@ -866,8 +882,74 @@ fun AppNavigation(
                                 onEditProfile = {
                                     currentScreen = "edit_profile"
                                 },
+                                onNotificationsClick = {
+                                    currentScreen = "notifications"
+                                },
+                                onPrivacySecurityClick = {
+                                    currentScreen = "privacy_security"
+                                },
+                                onAppSettingsClick = {
+                                    currentScreen = "app_settings"
+                                },
+                                onHelpClick = {
+                                    currentScreen = "help"
+                                },
                                 onLogout = {
                                     authViewModel.logout()
+                                }
+                            )
+                        }
+
+                        // NOTIFICATIONS SETTINGS
+
+                        "notifications" -> {
+                            NotificationScreen(
+                                onBack = {
+                                    currentScreen = "profile"
+                                }
+                            )
+                        }
+
+                        // PRIVACY & SECURITY
+
+                        "privacy_security" -> {
+                            PrivacySecurityScreen(
+                                hideBalance = hideBalance,
+                                onHideBalanceChanged = { enabled ->
+                                    hideBalance = enabled
+                                },
+                                onChangePassword = { newPassword ->
+                                    authViewModel.updatePassword(newPassword)
+                                },
+                                onDeleteAccount = {
+                                    authViewModel.logout()
+                                },
+                                onBack = {
+                                    currentScreen = "profile"
+                                }
+                            )
+                        }
+
+                        // APP SETTINGS
+
+                        "app_settings" -> {
+                            AppSettingsScreen(
+                                currentCurrency = currentCurrency,
+                                onCurrencyChanged = { currency ->
+                                    currentCurrency = currency
+                                },
+                                onBack = {
+                                    currentScreen = "profile"
+                                }
+                            )
+                        }
+
+                        // HELP / BANTUAN
+
+                        "help" -> {
+                            HelpScreen(
+                                onBack = {
+                                    currentScreen = "profile"
                                 }
                             )
                         }

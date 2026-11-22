@@ -9,15 +9,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -675,17 +672,19 @@ private fun HabitDetailContent(
                     )
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onBackClick,
+                    Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.3f))
+                            .background(Color.White)
+                            .clickable(role = Role.Button, onClick = onBackClick),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.Default.ChevronLeft,
                             contentDescription = "Kembali",
-                            tint = Color.White
+                            tint = RosePink,
+                            modifier = Modifier.size(26.dp)
                         )
                     }
 
@@ -843,44 +842,47 @@ private fun HabitDetailContent(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(7),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.height(180.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(
-                        count = calendarGridDates.size,
-                        key = { calendarGridDates[it].toString() }
-                    ) { index ->
-                        val date = calendarGridDates[index]
-                        val isFuture = date.isAfter(today)
-                        val isFilled = !isFuture && habit.isCompletedOn(date)
-                        val isTodayCell = date == today
-
-                        Surface(
-                            onClick = { onToggleDate(habit.id, date) },
-                            enabled = !isFuture,
-                            shape = RoundedCornerShape(8.dp),
-                            color = when {
-                                isFuture -> LightPeach.copy(alpha = 0.35f)
-                                isFilled -> habitColor
-                                else -> LightPeach
-                            },
-                            border = if (isTodayCell) BorderStroke(1.5.dp, DarkPlum) else null,
-                            modifier = Modifier.aspectRatio(1f)
+                    calendarGridDates.chunked(7).forEach { weekDates ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = date.dayOfMonth.toString(),
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isTodayCell) FontWeight.Bold else FontWeight.Medium,
+                            weekDates.forEach { date ->
+                                val isFuture = date.isAfter(today)
+                                val isFilled = !isFuture && habit.isCompletedOn(date)
+                                val isTodayCell = date == today
+
+                                Surface(
+                                    onClick = { onToggleDate(habit.id, date) },
+                                    enabled = !isFuture,
+                                    shape = RoundedCornerShape(8.dp),
                                     color = when {
-                                        isFuture -> MutedPink.copy(alpha = 0.6f)
-                                        isFilled -> Color.White
-                                        else -> DarkPlum.copy(alpha = 0.7f)
+                                        isFuture -> LightPeach.copy(alpha = 0.35f)
+                                        isFilled -> habitColor
+                                        else -> LightPeach
+                                    },
+                                    border = if (isTodayCell) BorderStroke(1.5.dp, DarkPlum) else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = date.dayOfMonth.toString(),
+                                            fontSize = 10.sp,
+                                            fontWeight = if (isTodayCell) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isFuture -> MutedPink.copy(alpha = 0.6f)
+                                                isFilled -> Color.White
+                                                else -> DarkPlum.copy(alpha = 0.7f)
+                                            }
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }
@@ -891,7 +893,7 @@ private fun HabitDetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 110.dp),
+                        .padding(bottom = 90.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
@@ -996,17 +998,19 @@ private fun HabitFormContent(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onBackClick,
+                Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.3f))
+                        .background(Color.White)
+                        .clickable(role = Role.Button, onClick = onBackClick),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.Default.ChevronLeft,
                         contentDescription = "Kembali",
-                        tint = Color.White
+                        tint = RosePink,
+                        modifier = Modifier.size(26.dp)
                     )
                 }
 
@@ -1056,6 +1060,8 @@ private fun HabitFormContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
                             unfocusedBorderColor = LightPeach,
                             focusedBorderColor = RosePink
                         ),
@@ -1085,6 +1091,8 @@ private fun HabitFormContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
                             unfocusedBorderColor = LightPeach,
                             focusedBorderColor = RosePink
                         ),
