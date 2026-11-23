@@ -21,12 +21,23 @@ data class JournalFetchResult(
 )
 
 /**
- * Interface Repository untuk operasi Supabase Database `public.journals`.
+ * Interface Repository untuk operasi Supabase Database `public.journals` & Storage `journal-images`.
  */
 interface JournalRepository {
     suspend fun getJournals(): Result<JournalFetchResult>
-    suspend fun addJournal(entry: JournalEntry): Result<JournalEntry>
-    suspend fun updateJournal(updatedEntry: JournalEntry): Result<JournalEntry>
+    suspend fun addJournal(
+        entry: JournalEntry,
+        imageBytes: ByteArray? = null,
+        imageFileName: String? = null,
+        imageMimeType: String? = null
+    ): Result<JournalEntry>
+    suspend fun updateJournal(
+        updatedEntry: JournalEntry,
+        newImageBytes: ByteArray? = null,
+        newImageFileName: String? = null,
+        newImageMimeType: String? = null,
+        removeExistingImage: Boolean = false
+    ): Result<JournalEntry>
     suspend fun deleteJournal(id: String): Result<Unit>
     fun getCurrentUserId(): String?
 }

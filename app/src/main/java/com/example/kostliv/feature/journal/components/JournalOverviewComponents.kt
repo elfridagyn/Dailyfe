@@ -191,8 +191,8 @@ fun JournalGridCard(
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Tampilkan foto hanya jika photoUri tersedia
-            if (!entry.photoUri.isNullOrBlank()) {
+            // Tampilkan foto hanya jika photoUri tersedia, tidak kosong, dan bukan "null"
+            if (!entry.photoUri.isNullOrBlank() && entry.photoUri != "null") {
                 AsyncImage(
                     model = entry.photoUri,
                     contentDescription = entry.displayTitle,

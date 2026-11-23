@@ -96,8 +96,8 @@ fun JournalDetailScreen(
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // TAMPILAN FOTO (HANYA JIKA photoUri ADA & TIDAK KOSONG)
-                    if (!entry.photoUri.isNullOrBlank()) {
+                    // TAMPILAN FOTO (HANYA JIKA photoUri ADA, TIDAK KOSONG, & BUKAN STRING "null")
+                    if (!entry.photoUri.isNullOrBlank() && entry.photoUri != "null") {
                         Card(
                             shape = RoundedCornerShape(24.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),

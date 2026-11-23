@@ -1,5 +1,7 @@
 package com.example.kostliv.feature.journal.model
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.Instant
@@ -21,59 +23,74 @@ data class JournalEntity(
     @SerialName("journal_date")
     val journalDate: String? = null,
     @SerialName("created_at")
-    val createdAt: String? = null
+    val createdAt: String? = null,
+    @SerialName("photo_path")
+    val photoPath: String? = null
 )
 
 /**
  * Payload DTO untuk INSERT ke tabel Supabase `public.journals`.
- * `id` dan `created_at` sengaja tidak disertakan karena di-generate oleh database default.
+ * Menyertakan `id` agar konsisten dengan path Supabase Storage (`userId/journalId/filename.jpg`).
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class JournalInsertPayload(
+    val id: String,
     @SerialName("user_id")
     val userId: String,
     val title: String? = null,
     val content: String,
     val mood: String? = null,
     @SerialName("journal_date")
-    val journalDate: String
+    val journalDate: String,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    @SerialName("photo_path")
+    val photoPath: String? = null
 )
 
 /**
  * Payload DTO untuk UPDATE tabel Supabase `public.journals`.
  * `user_id` dan `created_at` dipertahankan oleh database.
+ * `@EncodeDefault` memastikan `"photo_path": null` selalu dikirim ke Supabase Postgrest saat nilainya null.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class JournalUpdatePayload(
     val title: String? = null,
     val content: String,
     val mood: String? = null,
     @SerialName("journal_date")
-    val journalDate: String
+    val journalDate: String,
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    @SerialName("photo_path")
+    val photoPath: String? = null
 )
 
-fun JournalEntry.toInsertPayload(userId: String): JournalInsertPayload {
+fun JournalEntry.toInsertPayload(userId: String, photoPath: String?): JournalInsertPayload {
     val formattedDate = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
     return JournalInsertPayload(
+        id = id,
         userId = userId,
         title = title.ifBlank { null },
         content = content,
         mood = mood.toDatabaseMood(),
-        journalDate = formattedDate
+        journalDate = formattedDate,
+        photoPath = photoPath?.trim()?.takeIf { it.isNotBlank() && it != "null" }
     )
 }
 
-fun JournalEntry.toUpdatePayload(): JournalUpdatePayload {
+fun JournalEntry.toUpdatePayload(photoPath: String?): JournalUpdatePayload {
     val formattedDate = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
     return JournalUpdatePayload(
         title = title.ifBlank { null },
         content = content,
         mood = mood.toDatabaseMood(),
-        journalDate = formattedDate
+        journalDate = formattedDate,
+        photoPath = photoPath?.trim()?.takeIf { it.isNotBlank() && it != "null" }
     )
 }
 
-fun JournalEntity.toDomain(): JournalEntry {
+fun JournalEntity.toDomain(resolvedPhotoUrl: String? = null): JournalEntry {
     val cal = Calendar.getInstance()
     val datePart = journalDate?.trim()?.substringBefore("T")
     val parts = datePart?.split("-") ?: emptyList()
@@ -85,6 +102,9 @@ fun JournalEntity.toDomain(): JournalEntry {
     val domainMood = mood.toDomainMood()
     val parsedCreatedAt = parseIsoTimestamp(createdAt)
 
+    val cleanPhotoUrl = resolvedPhotoUrl?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+    val finalPhotoUri = cleanPhotoUrl
+
     return JournalEntry(
         id = id,
         title = title.orEmpty(),
@@ -94,7 +114,7 @@ fun JournalEntity.toDomain(): JournalEntry {
         month = parsedMonth,
         year = parsedYear,
         createdAt = parsedCreatedAt,
-        photoUri = null
+        photoUri = finalPhotoUri
     )
 }
 
@@ -110,8 +130,6 @@ fun MoodType.toDatabaseMood(): String = when (this) {
 
 /**
  * Pemetaan Mood dari String Database ke Enum Aplikasi.
- * Nilai null, kosong, atau tidak dikenal ditangani secara eksplisit dengan melempar IllegalArgumentException
- * tanpa menggunakan fallback otomatis (seperti HAPPY).
  */
 fun String?.toDomainMood(): MoodType = when (this?.trim()?.lowercase()) {
     "happy" -> MoodType.HAPPY
@@ -125,8 +143,6 @@ fun String?.toDomainMood(): MoodType = when (this?.trim()?.lowercase()) {
 /**
  * Helper untuk mengurai ISO 8601 timestamp string dari Supabase `created_at`
  * menjadi epoch milliseconds Long secara presisi.
- * Melempar IllegalArgumentException secara eksplisit jika null, kosong, atau format tidak valid
- * tanpa menggunakan fallback waktu perangkat.
  */
 private fun parseIsoTimestamp(isoString: String?): Long {
     if (isoString.isNullOrBlank()) {

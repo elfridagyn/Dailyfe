@@ -207,10 +207,15 @@ class JournalViewModel(
 
     // ------------------- CRUD OPERATIONS -------------------
 
-    fun addJournal(entry: JournalEntry) {
+    fun addJournal(
+        entry: JournalEntry,
+        imageBytes: ByteArray? = null,
+        imageFileName: String? = null,
+        imageMimeType: String? = null
+    ) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = repository.addJournal(entry)
+            val result = repository.addJournal(entry, imageBytes, imageFileName, imageMimeType)
 
             result.onSuccess { savedEntry ->
                 ActivityNotificationManager.addNotification(
@@ -248,10 +253,16 @@ class JournalViewModel(
         }
     }
 
-    fun updateJournal(updatedEntry: JournalEntry) {
+    fun updateJournal(
+        updatedEntry: JournalEntry,
+        newImageBytes: ByteArray? = null,
+        newImageFileName: String? = null,
+        newImageMimeType: String? = null,
+        removeExistingImage: Boolean = false
+    ) {
         scope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = repository.updateJournal(updatedEntry)
+            val result = repository.updateJournal(updatedEntry, newImageBytes, newImageFileName, newImageMimeType, removeExistingImage)
 
             result.onSuccess { savedEntry ->
                 ActivityNotificationManager.addNotification(
