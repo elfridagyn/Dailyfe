@@ -1,5 +1,8 @@
 package com.example.kostliv.feature.habit
 
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -112,6 +115,13 @@ class HabitViewModel(
             weekStart = _uiState.value.currentWeekStart
         )
 
+        ActivityNotificationManager.addNotification(
+            title = if (willBeCompleted) "Habit Selesai" else "Habit Diperbarui",
+            message = "${if (willBeCompleted) "Menyelesaikan" else "Membatalkan"} habit '${targetHabit.title}'",
+            category = NotificationCategory.HABIT,
+            actionType = ActionType.UPDATE
+        )
+
         viewModelScope.launch {
             repo.setHabitCompleted(id, date, willBeCompleted)
                 .onFailure { e ->
@@ -189,6 +199,12 @@ class HabitViewModel(
 
             result
                 .onSuccess {
+                    ActivityNotificationManager.addNotification(
+                        title = if (currentHabit != null) "Habit Diubah" else "Habit Ditambahkan",
+                        message = "${if (currentHabit != null) "Mengubah" else "Menambahkan"} habit '$title'",
+                        category = NotificationCategory.HABIT,
+                        actionType = if (currentHabit != null) ActionType.EDIT else ActionType.ADD
+                    )
                     _uiState.update { it.copy(currentScreen = HabitScreenType.OVERVIEW) }
                     loadHabits()
                 }
@@ -208,6 +224,12 @@ class HabitViewModel(
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             repo.deleteHabit(id)
                 .onSuccess {
+                    ActivityNotificationManager.addNotification(
+                        title = "Habit Dihapus",
+                        message = "Menghapus habit",
+                        category = NotificationCategory.HABIT,
+                        actionType = ActionType.DELETE
+                    )
                     _uiState.update {
                         it.copy(
                             currentScreen = HabitScreenType.OVERVIEW,

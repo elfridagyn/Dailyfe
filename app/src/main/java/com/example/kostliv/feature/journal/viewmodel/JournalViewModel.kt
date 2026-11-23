@@ -2,6 +2,9 @@ package com.example.kostliv.feature.journal.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import com.example.kostliv.data.remote.SupabaseClient
 import com.example.kostliv.feature.journal.model.JournalEntry
 import com.example.kostliv.feature.journal.model.MoodType
@@ -210,6 +213,12 @@ class JournalViewModel(
             val result = repository.addJournal(entry)
 
             result.onSuccess { savedEntry ->
+                ActivityNotificationManager.addNotification(
+                    title = "Jurnal Ditambahkan",
+                    message = "Menambahkan jurnal '${savedEntry.title}'",
+                    category = NotificationCategory.JOURNAL,
+                    actionType = ActionType.ADD
+                )
                 val updatedList = listOf(savedEntry) + _uiState.value.entries.filterNot { it.id == savedEntry.id }
                 val updatedWeekly = calculateWeeklySummary(updatedList)
 
@@ -245,6 +254,12 @@ class JournalViewModel(
             val result = repository.updateJournal(updatedEntry)
 
             result.onSuccess { savedEntry ->
+                ActivityNotificationManager.addNotification(
+                    title = "Jurnal Diubah",
+                    message = "Mengubah jurnal '${savedEntry.title}'",
+                    category = NotificationCategory.JOURNAL,
+                    actionType = ActionType.EDIT
+                )
                 val updatedList = _uiState.value.entries.map {
                     if (it.id == savedEntry.id) savedEntry else it
                 }
@@ -281,6 +296,12 @@ class JournalViewModel(
             val result = repository.deleteJournal(id)
 
             result.onSuccess {
+                ActivityNotificationManager.addNotification(
+                    title = "Jurnal Dihapus",
+                    message = "Menghapus entri jurnal",
+                    category = NotificationCategory.JOURNAL,
+                    actionType = ActionType.DELETE
+                )
                 val updatedList = _uiState.value.entries.filterNot { it.id == id }
                 val updatedWeekly = calculateWeeklySummary(updatedList)
 

@@ -69,6 +69,7 @@ fun ProfileScreen(
     completedHabitCount: Int,
     totalHabitCount: Int,
     onEditProfile: () -> Unit,
+    onActivityNotificationsClick: () -> Unit = {},
     onNotificationsClick: () -> Unit,
     onPrivacySecurityClick: () -> Unit,
     onAppSettingsClick: () -> Unit,
@@ -262,8 +263,17 @@ fun ProfileScreen(
 
                     ProfileMenuItem(
                         icon = Icons.Outlined.Notifications,
-                        title = "Notifikasi",
-                        subtitle = "Atur pengingat aktivitas",
+                        title = "Pemberitahuan Aktivitas",
+                        subtitle = "Riwayat penambahan, edit, dan hapus data",
+                        onClick = onActivityNotificationsClick
+                    )
+
+                    MenuDivider()
+
+                    ProfileMenuItem(
+                        icon = Icons.Outlined.Notifications,
+                        title = "Pengaturan Notifikasi",
+                        subtitle = "Atur pengingat harian & preferensi",
                         onClick = onNotificationsClick
                     )
 

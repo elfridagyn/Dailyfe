@@ -3,6 +3,9 @@ package com.example.kostliv.feature.dompetku.viewmodel
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import com.example.kostliv.data.remote.SupabaseClient
 import com.example.kostliv.feature.dompetku.model.BudgetEntity
 import com.example.kostliv.feature.dompetku.model.CategoryBudgetProgress
@@ -335,6 +338,13 @@ class DompetKuViewModel @JvmOverloads constructor(
             hasSampleReceipt = receiptUri != null
         )
 
+        ActivityNotificationManager.addNotification(
+            title = if (type == TransactionType.EXPENSE) "Pengeluaran Ditambahkan" else "Pemasukan Ditambahkan",
+            message = "Menambahkan ${resolvedTitle} (${category.displayName}) Rp $amount",
+            category = NotificationCategory.FINANCE,
+            actionType = ActionType.ADD
+        )
+
         val state = _uiState.value
         val updatedList = listOf(newTx) + state.allTransactions
         val updatedBudgets = state.allBudgets.map { it.copy(month = month, year = year) }
@@ -435,6 +445,12 @@ class DompetKuViewModel @JvmOverloads constructor(
                 val resolvedTitle = title.ifBlank {
                     notes.ifBlank { existing.title }
                 }
+                ActivityNotificationManager.addNotification(
+                    title = "Transaksi Diubah",
+                    message = "Mengubah transaksi '${resolvedTitle}' Rp $amount",
+                    category = NotificationCategory.FINANCE,
+                    actionType = ActionType.EDIT
+                )
                 val finalUri = receiptUri ?: existing.receiptUri
                 val finalFileName = receiptFileName ?: existing.receiptFileName
                 if (finalUri != null || !finalFileName.isNullOrBlank()) {
@@ -485,6 +501,14 @@ class DompetKuViewModel @JvmOverloads constructor(
     // DELETE Transaction
     fun deleteTransaction(transactionId: String) {
         val state = _uiState.value
+        val deletedTx = state.allTransactions.firstOrNull { it.id == transactionId }
+        val txName = deletedTx?.title ?: "Transaksi"
+        ActivityNotificationManager.addNotification(
+            title = "Transaksi Dihapus",
+            message = "Menghapus ${txName}",
+            category = NotificationCategory.FINANCE,
+            actionType = ActionType.DELETE
+        )
         localReceiptCache.remove(transactionId)
         val updatedList = state.allTransactions.filterNot { it.id == transactionId }
         navigationBackStack.clear()

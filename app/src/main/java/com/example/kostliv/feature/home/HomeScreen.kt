@@ -1,6 +1,7 @@
 package com.example.kostliv.feature.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +58,8 @@ fun HomeScreen(
     scheduleItems: List<ScheduleItem>,
     onFeatureClick: (String) -> Unit,
     modifier: Modifier = Modifier,
-    hasBudget: Boolean = true
+    hasBudget: Boolean = true,
+    onNotificationClick: () -> Unit = {}
 ) {
     val locale = Locale("id", "ID")
 
@@ -85,7 +88,7 @@ fun HomeScreen(
             "dompetku"
         ),
         FeatureItem(
-            "Activity",
+            "Aktivitas",
             Icons.Outlined.Checklist,
             Color(0xFFE1F5EF),
             "todo"
@@ -204,7 +207,10 @@ fun HomeScreen(
                         }
 
                         Surface(
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onNotificationClick),
                             shape = CircleShape,
                             color = Color.White.copy(alpha = 0.25f)
                         ) {
