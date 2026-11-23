@@ -69,6 +69,7 @@ import com.example.kostliv.feature.journal.screens.AddJournalScreen
 import com.example.kostliv.feature.journal.screens.EditJournalScreen
 import com.example.kostliv.feature.journal.screens.JournalDetailScreen
 import com.example.kostliv.feature.journal.screens.JournalScreen
+import com.example.kostliv.feature.journal.viewmodel.JournalUiEvent
 import com.example.kostliv.feature.journal.viewmodel.JournalViewModel
 
 import com.example.kostliv.feature.profile.EditProfileScreen
@@ -288,6 +289,20 @@ fun AppNavigation(
         if (authUiState.passwordResetCompleted) {
             currentScreen = "login"
             authViewModel.consumePasswordResetCompleted()
+        }
+    }
+
+    // NAVIGASI JOURNAL SETELAH OPERASI REMOTE SUKSES
+    LaunchedEffect(Unit) {
+        journalViewModel.uiEvent.collect { event ->
+            when (event) {
+                is JournalUiEvent.SaveSuccess,
+                is JournalUiEvent.UpdateSuccess,
+                is JournalUiEvent.DeleteSuccess -> {
+                    selectedJournalId = null
+                    currentScreen = "journal"
+                }
+            }
         }
     }
 
@@ -1084,17 +1099,15 @@ fun AppNavigation(
                         // TAMBAH JURNAL
 
                         "journal_form" -> {
-
+                            val context = androidx.compose.ui.platform.LocalContext.current
                             AddJournalScreen(
                                 onBack = {
                                     currentScreen = "journal"
                                 },
 
                                 onSave = { newEntry ->
-
-                                    journalViewModel.addJournal(newEntry)
-
-                                    currentScreen = "journal"
+                                    val (bytes, fileName, mimeType) = readBytesAndNameFromUri(context, newEntry.photoUri)
+                                    journalViewModel.addJournal(newEntry, bytes, fileName, mimeType)
                                 }
                             )
                         }
@@ -1125,10 +1138,6 @@ fun AppNavigation(
                                 onDelete = { journalId ->
 
                                     journalViewModel.deleteJournal(journalId)
-
-                                    selectedJournalId = null
-
-                                    currentScreen = "journal"
                                 }
                             )
                         }
@@ -1136,7 +1145,7 @@ fun AppNavigation(
                         // EDIT JURNAL
 
                         "journal_edit" -> {
-
+                            val context = androidx.compose.ui.platform.LocalContext.current
                             val currentEntry =
                                 journalUiState.entries.find {
                                     it.id == selectedJournalId
@@ -1150,14 +1159,26 @@ fun AppNavigation(
                                 },
 
                                 onSave = { updatedEntry ->
+                                    val oldPhotoUri = currentEntry?.photoUri
+                                    val newPhotoUri = updatedEntry.photoUri
+                                    val removeImage = oldPhotoUri != null && newPhotoUri == null
+                                    val isNewImage = newPhotoUri != null && newPhotoUri != oldPhotoUri && newPhotoUri.startsWith("content://")
 
-                                    journalViewModel.updateJournal(updatedEntry)
+                                    val (bytes, fileName, mimeType) = if (isNewImage) {
+                                        readBytesAndNameFromUri(context, newPhotoUri)
+                                    } else {
+                                        Triple(null, null, null)
+                                    }
+
+                                    journalViewModel.updateJournal(
+                                        updatedEntry = updatedEntry,
+                                        newImageBytes = bytes,
+                                        newImageFileName = fileName,
+                                        newImageMimeType = mimeType,
+                                        removeExistingImage = removeImage
+                                    )
 
                                     journalViewModel.selectMoodFilter(null)
-
-                                    selectedJournalId = null
-
-                                    currentScreen = "journal"
                                 }
                             )
                         }
@@ -1244,5 +1265,25 @@ private fun FeaturePlaceholder(
 
             Text("Kembali")
         }
+    }
+}
+
+private fun readBytesAndNameFromUri(context: android.content.Context, uriString: String?): Triple<ByteArray?, String?, String?> {
+    if (uriString.isNullOrBlank() || !uriString.startsWith("content://")) return Triple(null, null, null)
+    return try {
+        val uri = Uri.parse(uriString)
+        val mimeType = context.contentResolver.getType(uri)
+        val inputStream = context.contentResolver.openInputStream(uri)
+        val bytes = inputStream?.readBytes()
+        var fileName = "journal_image_${System.currentTimeMillis()}.jpg"
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && nameIndex != -1) {
+                fileName = cursor.getString(nameIndex) ?: fileName
+            }
+        }
+        Triple(bytes, fileName, mimeType)
+    } catch (_: Exception) {
+        Triple(null, null, null)
     }
 }

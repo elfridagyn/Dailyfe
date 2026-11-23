@@ -1,7 +1,9 @@
 package com.example.kostliv.feature.journal
 
 import com.example.kostliv.feature.journal.model.JournalEntry
+import com.example.kostliv.feature.journal.model.JournalUpdatePayload
 import com.example.kostliv.feature.journal.model.MoodType
+import com.example.kostliv.feature.journal.model.toUpdatePayload
 import com.example.kostliv.feature.journal.repository.InvalidRecordDetail
 import com.example.kostliv.feature.journal.repository.JournalFetchResult
 import com.example.kostliv.feature.journal.repository.JournalRepository
@@ -44,7 +46,12 @@ open class FakeJournalRepository(
         )
     }
 
-    override suspend fun addJournal(entry: JournalEntry): Result<JournalEntry> {
+    override suspend fun addJournal(
+        entry: JournalEntry,
+        imageBytes: ByteArray?,
+        imageFileName: String?,
+        imageMimeType: String?
+    ): Result<JournalEntry> {
         if (shouldFailAdd) {
             return Result.failure(RuntimeException("Gagal menyimpan ke database."))
         }
@@ -57,7 +64,13 @@ open class FakeJournalRepository(
         return Result.success(saved)
     }
 
-    override suspend fun updateJournal(updatedEntry: JournalEntry): Result<JournalEntry> {
+    override suspend fun updateJournal(
+        updatedEntry: JournalEntry,
+        newImageBytes: ByteArray?,
+        newImageFileName: String?,
+        newImageMimeType: String?,
+        removeExistingImage: Boolean
+    ): Result<JournalEntry> {
         if (shouldFailUpdate) {
             return Result.failure(RuntimeException("Gagal memperbarui ke database."))
         }
@@ -750,5 +763,24 @@ class JournalViewModelTest {
 
         viewModel.refreshJournals()
         assertEquals(2, callCount)
+    }
+
+    @Test
+    fun journalUpdatePayload_withNullPhotoPath_encodesExplicitNullInJson() {
+        val entry = JournalEntry(
+            id = "test-uuid-123",
+            title = "Tes Judul",
+            content = "Tes Isi Cerita",
+            mood = MoodType.HAPPY,
+            day = 6,
+            month = 11,
+            year = 2026,
+            photoUri = null
+        )
+        val payload = entry.toUpdatePayload(photoPath = null)
+        val jsonString = kotlinx.serialization.json.Json.encodeToString(JournalUpdatePayload.serializer(), payload)
+
+        // Memastikan "photo_path":null disertakan secara eksplisit pada payload JSON
+        assertTrue(jsonString.contains("\"photo_path\":null") || jsonString.contains("\"photo_path\": null"))
     }
 }
