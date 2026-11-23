@@ -69,6 +69,10 @@ fun ProfileScreen(
     completedHabitCount: Int,
     totalHabitCount: Int,
     onEditProfile: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    onPrivacySecurityClick: () -> Unit,
+    onAppSettingsClick: () -> Unit,
+    onHelpClick: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ){
@@ -260,7 +264,7 @@ fun ProfileScreen(
                         icon = Icons.Outlined.Notifications,
                         title = "Notifikasi",
                         subtitle = "Atur pengingat aktivitas",
-                        onClick = {}
+                        onClick = onNotificationsClick
                     )
 
                     MenuDivider()
@@ -269,7 +273,7 @@ fun ProfileScreen(
                         icon = Icons.Outlined.Shield,
                         title = "Privasi dan Keamanan",
                         subtitle = "Pengaturan keamanan akun",
-                        onClick = {}
+                        onClick = onPrivacySecurityClick
                     )
 
                     MenuDivider()
@@ -278,7 +282,7 @@ fun ProfileScreen(
                         icon = Icons.Outlined.Settings,
                         title = "Pengaturan Aplikasi",
                         subtitle = "Preferensi Dailyfe",
-                        onClick = {}
+                        onClick = onAppSettingsClick
                     )
 
                     MenuDivider()
@@ -287,7 +291,7 @@ fun ProfileScreen(
                         icon = Icons.Outlined.HelpOutline,
                         title = "Bantuan",
                         subtitle = "Pusat bantuan Dailyfe",
-                        onClick = {}
+                        onClick = onHelpClick
                     )
                 }
             }

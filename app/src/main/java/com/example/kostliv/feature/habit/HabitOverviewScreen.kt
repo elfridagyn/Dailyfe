@@ -9,13 +9,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -111,7 +110,8 @@ fun HabitOverviewScreen(
                 onSelectHabit = viewModel::selectHabitForDetail,
                 onToggleCheck = { habitId ->
                     viewModel.toggleCheckHabit(habitId, uiState.selectedDate)
-                }
+                },
+                onRetry = viewModel::loadHabits
             )
 
         HabitScreenType.DETAIL ->
@@ -144,7 +144,8 @@ private fun HabitOverviewContent(
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
     onSelectHabit: (HabitItem) -> Unit,
-    onToggleCheck: (String) -> Unit
+    onToggleCheck: (String) -> Unit,
+    onRetry: () -> Unit
 ) {
     val progressPercentage = remember(uiState.completedCount, uiState.totalCount) {
         if (uiState.totalCount > 0) {
@@ -329,6 +330,15 @@ private fun HabitOverviewContent(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (uiState.errorMessage != null && uiState.visibleHabits.isNotEmpty()) {
+                Text(
+                    text = uiState.errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -340,47 +350,96 @@ private fun HabitOverviewContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (uiState.visibleHabits.isEmpty()) {
-                    item(key = "empty_habit") {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
+                when {
+                    uiState.isLoading && uiState.visibleHabits.isEmpty() -> {
+                        item(key = "loading_habit") {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "Tidak ada jadwal kebiasaan di hari ini",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = DarkPlum
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Tekan tombol + di bawah untuk menambah kebiasaan baru.",
-                                    fontSize = 12.sp,
-                                    color = MutedPink,
-                                    textAlign = TextAlign.Center
-                                )
+                                CircularProgressIndicator(color = RosePink)
                             }
                         }
                     }
-                } else {
-                    items(
-                        items = uiState.visibleHabits,
-                        key = { it.id },
-                        contentType = { ContentTypeHabit }
-                    ) { habit ->
-                        HabitItemCard(
-                            habit = habit,
-                            selectedDate = uiState.selectedDate,
-                            onSelectHabit = onSelectHabit,
-                            onToggleCheck = onToggleCheck
-                        )
+
+                    uiState.errorMessage != null && uiState.visibleHabits.isEmpty() -> {
+                        item(key = "error_habit") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = uiState.errorMessage,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.error,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    TextButton(onClick = onRetry) {
+                                        Text(
+                                            text = "Coba lagi",
+                                            color = RosePink,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    uiState.visibleHabits.isEmpty() -> {
+                        item(key = "empty_habit") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Tidak ada jadwal kebiasaan di hari ini",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DarkPlum
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Tekan tombol + di bawah untuk menambah kebiasaan baru.",
+                                        fontSize = 12.sp,
+                                        color = MutedPink,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(
+                            items = uiState.visibleHabits,
+                            key = { it.id },
+                            contentType = { ContentTypeHabit }
+                        ) { habit ->
+                            HabitItemCard(
+                                habit = habit,
+                                selectedDate = uiState.selectedDate,
+                                onSelectHabit = onSelectHabit,
+                                onToggleCheck = onToggleCheck
+                            )
+                        }
                     }
                 }
             }
@@ -471,23 +530,21 @@ private fun HabitItemCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(checkBgColor)
-                    .clickable(role = Role.Checkbox) {
-                        onToggleCheck(habit.id)
-                    },
-                contentAlignment = Alignment.Center
+            Surface(
+                onClick = { onToggleCheck(habit.id) },
+                shape = CircleShape,
+                color = checkBgColor,
+                modifier = Modifier.size(42.dp)
             ) {
-                if (isCompleted) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selesai",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Box(contentAlignment = Alignment.Center) {
+                    if (isCompleted) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selesai",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -615,17 +672,19 @@ private fun HabitDetailContent(
                     )
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onBackClick,
+                    Box(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.3f))
+                            .background(Color.White)
+                            .clickable(role = Role.Button, onClick = onBackClick),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.Default.ChevronLeft,
                             contentDescription = "Kembali",
-                            tint = Color.White
+                            tint = RosePink,
+                            modifier = Modifier.size(26.dp)
                         )
                     }
 
@@ -675,6 +734,15 @@ private fun HabitDetailContent(
                     .padding(horizontal = 20.dp)
             ) {
                 Spacer(modifier = Modifier.height(16.dp))
+
+                if (uiState.errorMessage != null) {
+                    Text(
+                        text = uiState.errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -774,54 +842,48 @@ private fun HabitDetailContent(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(7),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.height(180.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(
-                        count = calendarGridDates.size,
-                        key = { calendarGridDates[it].toString() }
-                    ) { index ->
-                        val date = calendarGridDates[index]
-                        val isFuture = date.isAfter(today)
-                        val isFilled = !isFuture && habit.isCompletedOn(date)
-                        val isTodayCell = date == today
+                    calendarGridDates.chunked(7).forEach { weekDates ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            weekDates.forEach { date ->
+                                val isFuture = date.isAfter(today)
+                                val isFilled = !isFuture && habit.isCompletedOn(date)
+                                val isTodayCell = date == today
 
-                        Box(
-                            modifier = Modifier
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    when {
+                                Surface(
+                                    onClick = { onToggleDate(habit.id, date) },
+                                    enabled = !isFuture,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = when {
                                         isFuture -> LightPeach.copy(alpha = 0.35f)
                                         isFilled -> habitColor
                                         else -> LightPeach
+                                    },
+                                    border = if (isTodayCell) BorderStroke(1.5.dp, DarkPlum) else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = date.dayOfMonth.toString(),
+                                            fontSize = 10.sp,
+                                            fontWeight = if (isTodayCell) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isFuture -> MutedPink.copy(alpha = 0.6f)
+                                                isFilled -> Color.White
+                                                else -> DarkPlum.copy(alpha = 0.7f)
+                                            }
+                                        )
                                     }
-                                )
-                                .then(
-                                    if (isTodayCell) {
-                                        Modifier.border(1.5.dp, DarkPlum, RoundedCornerShape(8.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable(enabled = !isFuture) {
-                                    onToggleDate(habit.id, date)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                fontSize = 10.sp,
-                                fontWeight = if (isTodayCell) FontWeight.Bold else FontWeight.Medium,
-                                color = when {
-                                    isFuture -> MutedPink.copy(alpha = 0.6f)
-                                    isFilled -> Color.White
-                                    else -> DarkPlum.copy(alpha = 0.7f)
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -831,11 +893,12 @@ private fun HabitDetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 110.dp),
+                        .padding(bottom = 90.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
                         onClick = { onEditClick(habit) },
+                        enabled = !uiState.isLoading,
                         colors = ButtonDefaults.buttonColors(containerColor = RosePink),
                         modifier = Modifier
                             .weight(1f)
@@ -851,6 +914,7 @@ private fun HabitDetailContent(
 
                     OutlinedButton(
                         onClick = { onDeleteClick(habit.id) },
+                        enabled = !uiState.isLoading,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
@@ -858,7 +922,7 @@ private fun HabitDetailContent(
                         border = BorderStroke(1.dp, RosePink)
                     ) {
                         Text(
-                            text = "Hapus",
+                            text = if (uiState.isLoading) "Menghapus..." else "Hapus",
                             color = RosePink,
                             fontWeight = FontWeight.Bold
                         )
@@ -917,7 +981,9 @@ private fun HabitFormContent(
         HabitHeaderBackground(height = 150.dp)
 
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
         ) {
             // HEADER
             Row(
@@ -928,21 +994,23 @@ private fun HabitFormContent(
                         start = 16.dp,
                         end = 20.dp,
                         top = 12.dp,
-                        bottom = 20.dp
+                        bottom = 16.dp
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onBackClick,
+                Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.3f))
+                        .background(Color.White)
+                        .clickable(role = Role.Button, onClick = onBackClick),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.Default.ChevronLeft,
                         contentDescription = "Kembali",
-                        tint = Color.White
+                        tint = RosePink,
+                        modifier = Modifier.size(26.dp)
                     )
                 }
 
@@ -956,7 +1024,7 @@ private fun HabitFormContent(
                 )
             }
 
-            // FORM CARD
+            // FORM CARD (BISA DI-SCROLL SAAT KEYBOARD MUNCUL)
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 shape = RoundedCornerShape(24.dp),
@@ -968,6 +1036,7 @@ private fun HabitFormContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(20.dp)
                 ) {
                     Text(
@@ -991,6 +1060,8 @@ private fun HabitFormContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
                             unfocusedBorderColor = LightPeach,
                             focusedBorderColor = RosePink
                         ),
@@ -1020,6 +1091,8 @@ private fun HabitFormContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.Black,
+                            unfocusedTextColor = Color.Black,
                             unfocusedBorderColor = LightPeach,
                             focusedBorderColor = RosePink
                         ),
@@ -1159,10 +1232,23 @@ private fun HabitFormContent(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            // PESAN ERROR JIKA GAGAL SIMPAN
+            if (uiState.errorMessage != null) {
+                Text(
+                    text = uiState.errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+            }
+
             // SAVE BUTTON
             Button(
                 onClick = {
-                    if (title.isNotBlank()) {
+                    if (title.isNotBlank() && !uiState.isLoading) {
                         val finalDays = if (isEveryDay) DayOfWeek.entries.toSet() else selectedDays
                         onSaveClick(
                             title,
@@ -1172,11 +1258,12 @@ private fun HabitFormContent(
                         )
                     }
                 },
+                enabled = title.isNotBlank() && !uiState.isLoading,
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                 contentPadding = PaddingValues(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 105.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 100.dp)
                     .height(50.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -1187,7 +1274,7 @@ private fun HabitFormContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Simpan kebiasaan",
+                        text = if (uiState.isLoading) "Menyimpan..." else "Simpan kebiasaan",
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp

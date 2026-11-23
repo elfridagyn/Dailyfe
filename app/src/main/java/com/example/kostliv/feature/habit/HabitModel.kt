@@ -63,6 +63,8 @@ data class DaySelector(
 
 @Immutable
 data class HabitUiState(
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
     val allHabits: List<HabitItem> = emptyList(),
     val visibleHabits: List<HabitItem> = emptyList(),
     val weekDays: List<DaySelector> = emptyList(),

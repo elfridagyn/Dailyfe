@@ -26,10 +26,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Image
@@ -168,24 +171,20 @@ private fun EditJournalFormView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Tombol Kembali High-Contrast
-                Surface(
+                Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clickable(onClick = onBack),
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.35f)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(role = Role.Button, onClick = onBack),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Batal",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = "Batal",
+                        tint = JournalColors.RosePink,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(16.dp))
@@ -557,24 +556,20 @@ private fun EditJournalNotFoundView(
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
+                Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clickable(onClick = onBack),
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.35f)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(role = Role.Button, onClick = onBack),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Kembali",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronLeft,
+                        contentDescription = "Kembali",
+                        tint = JournalColors.RosePink,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.width(16.dp))
                 Text(

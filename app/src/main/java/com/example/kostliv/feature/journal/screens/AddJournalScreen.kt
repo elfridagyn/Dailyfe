@@ -30,7 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Image
@@ -150,24 +152,20 @@ fun AddJournalScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Tombol Kembali dengan Kontras Lebih Tinggi
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clickable(onClick = onBack),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.35f)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(role = Role.Button, onClick = onBack),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Kembali",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronLeft,
+                            contentDescription = "Kembali",
+                            tint = JournalColors.RosePink,
+                            modifier = Modifier.size(26.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.width(16.dp))
