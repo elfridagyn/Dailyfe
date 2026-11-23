@@ -824,7 +824,11 @@ fun AppNavigation(
                         "habit" -> {
 
                             HabitOverviewScreen(
-                                viewModel = habitViewModel
+                                viewModel = habitViewModel,
+                                onBackClick = {
+                                    currentScreen = "home"
+                                    currentTab = "home"
+                                }
                             )
                         }
 
