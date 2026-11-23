@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import com.example.kostliv.feature.auth.AuthBrandHeader
 import com.example.kostliv.feature.auth.WelcomeCard
 import com.example.kostliv.feature.auth.LoginCard
@@ -71,6 +74,8 @@ import com.example.kostliv.feature.journal.viewmodel.JournalViewModel
 import com.example.kostliv.feature.profile.EditProfileScreen
 import com.example.kostliv.feature.profile.ProfileScreen
 import com.example.kostliv.feature.profile.NotificationScreen
+import com.example.kostliv.feature.profile.ActivityNotificationScreen
+import com.example.kostliv.feature.profile.NotificationSettingsScreen
 import com.example.kostliv.feature.profile.PrivacySecurityScreen
 import com.example.kostliv.feature.profile.AppSettingsScreen
 import com.example.kostliv.feature.profile.HelpScreen
@@ -95,6 +100,10 @@ fun AppNavigation(
 
     var currentScreen by remember {
         mutableStateOf("splash")
+    }
+
+    var previousScreen by remember {
+        mutableStateOf("home")
     }
 
     var resetEmail by remember {
@@ -352,6 +361,16 @@ fun AppNavigation(
             "journal_edit"
         )
 
+    val isProfileSubScreen =
+        currentScreen in listOf(
+            "edit_profile",
+            "notifications",
+            "activity_notifications",
+            "privacy_security",
+            "app_settings",
+            "help"
+        )
+
     val habitUiState by habitViewModel.uiState.collectAsState()
 
     // BACK HANDLER AUTENTIKASI
@@ -380,8 +399,9 @@ fun AppNavigation(
             "journal_detail" -> "journal"
             "journal_form" -> "journal"
 
-            "edit_profile" -> "profile"
+            "activity_notifications" -> if (previousScreen == "home") "home" else "profile"
             "notifications" -> "profile"
+            "edit_profile" -> "profile"
             "privacy_security" -> "profile"
             "app_settings" -> "profile"
             "help" -> "profile"
@@ -448,7 +468,8 @@ fun AppNavigation(
                 !isAuthScreen &&
                 !isDompetKuSubScreen &&
                 !isSplitBillSubScreen &&
-                !isJournalSubScreen
+                !isJournalSubScreen &&
+                !isProfileSubScreen
             ) {
 
                 DynamicBottomBar(
@@ -772,6 +793,11 @@ fun AppNavigation(
                                         "profile" -> "profile"
                                         else -> "home"
                                     }
+                                },
+
+                                onNotificationClick = {
+                                    previousScreen = currentScreen
+                                    currentScreen = "activity_notifications"
                                 }
                             )
                         }
@@ -831,6 +857,15 @@ fun AppNavigation(
 
                                 onTodoCheckedChange = { todoId, isChecked ->
 
+                                    val targetTodo = todoItems.find { it.id == todoId }
+                                    val title = targetTodo?.title ?: "Tugas"
+                                    ActivityNotificationManager.addNotification(
+                                        title = if (isChecked) "Tugas Selesai" else "Status Tugas Diubah",
+                                        message = "${if (isChecked) "Menyelesaikan" else "Membatalkan penyelesaian"} tugas '$title'",
+                                        category = NotificationCategory.TODO,
+                                        actionType = ActionType.UPDATE
+                                    )
+
                                     todoItems = todoItems.map { todo ->
 
                                         if (todo.id == todoId) {
@@ -882,7 +917,12 @@ fun AppNavigation(
                                 onEditProfile = {
                                     currentScreen = "edit_profile"
                                 },
+                                onActivityNotificationsClick = {
+                                    previousScreen = currentScreen
+                                    currentScreen = "activity_notifications"
+                                },
                                 onNotificationsClick = {
+                                    previousScreen = currentScreen
                                     currentScreen = "notifications"
                                 },
                                 onPrivacySecurityClick = {
@@ -900,10 +940,20 @@ fun AppNavigation(
                             )
                         }
 
+                        // ACTIVITY NOTIFICATIONS
+
+                        "activity_notifications" -> {
+                            ActivityNotificationScreen(
+                                onBack = {
+                                    currentScreen = if (previousScreen == "home") "home" else "profile"
+                                }
+                            )
+                        }
+
                         // NOTIFICATIONS SETTINGS
 
                         "notifications" -> {
-                            NotificationScreen(
+                            NotificationSettingsScreen(
                                 onBack = {
                                     currentScreen = "profile"
                                 }
@@ -976,6 +1026,13 @@ fun AppNavigation(
                                     profileEmail = email
                                     profilePhone = phone
 
+                                    ActivityNotificationManager.addNotification(
+                                        title = "Profil Diperbarui",
+                                        message = "Mengubah profil pengguna menjadi '$name'",
+                                        category = NotificationCategory.PROFILE,
+                                        actionType = ActionType.EDIT
+                                    )
+
                                     currentScreen = "profile"
                                 },
 
@@ -1011,6 +1068,11 @@ fun AppNavigation(
 
                                 onAddNewJournal = {
                                     currentScreen = "journal_form"
+                                },
+
+                                onBackClick = {
+                                    currentScreen = "home"
+                                    currentTab = "home"
                                 }
                             )
                         }

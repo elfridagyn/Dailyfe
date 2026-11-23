@@ -2,6 +2,9 @@ package com.example.kostliv.feature.splitbill.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import com.example.kostliv.data.remote.SupabaseClient
 import com.example.kostliv.feature.splitbill.model.SplitBill
 import com.example.kostliv.feature.splitbill.model.SplitBillEntity
@@ -35,6 +38,14 @@ class SplitBillViewModel : ViewModel() {
             kotlinx.coroutines.delay(500) // Tunggu sesi auth Supabase pulih
             fetchSplitBills()
         }
+    }
+
+    private fun sortBillsNewestFirst(bills: List<SplitBill>): List<SplitBill> {
+        return bills.sortedWith(
+            compareByDescending<SplitBill> { it.id.toLongOrNull() ?: 0L }
+                .thenByDescending { it.date }
+                .thenByDescending { it.id }
+        )
     }
 
     fun fetchSplitBills() {
@@ -99,7 +110,7 @@ class SplitBillViewModel : ViewModel() {
                 }
 
                 _uiState.value = _uiState.value.copy(
-                    splitBills = bills,
+                    splitBills = sortBillsNewestFirst(bills),
                     isLoading = false
                 )
             } catch (e: Exception) {
@@ -258,6 +269,13 @@ class SplitBillViewModel : ViewModel() {
                     bill.participants.all { it.isPaid }
         )
 
+        ActivityNotificationManager.addNotification(
+            title = "Status Split Bill Diperbarui",
+            message = "Memperbarui pelunasan Split Bill '${bill.title}'",
+            category = NotificationCategory.SPLITBILL,
+            actionType = ActionType.UPDATE
+        )
+
         _uiState.value = _uiState.value.copy(
             currentBill = updatedBill
         )
@@ -277,8 +295,9 @@ class SplitBillViewModel : ViewModel() {
     fun saveBill() {
         val bill = _uiState.value.currentBill ?: return
 
-        val updatedList = _uiState.value.splitBills
-            .filterNot { it.id == bill.id } + bill
+        val updatedList = sortBillsNewestFirst(
+            _uiState.value.splitBills.filterNot { it.id == bill.id } + bill
+        )
 
         _uiState.value = _uiState.value.copy(
             splitBills = updatedList
@@ -333,6 +352,14 @@ class SplitBillViewModel : ViewModel() {
 
     // Menghapus transaksi
     fun deleteBill(billId: String) {
+        val deletedTitle = _uiState.value.splitBills.firstOrNull { it.id == billId }?.title ?: "Split Bill"
+        ActivityNotificationManager.addNotification(
+            title = "Split Bill Dihapus",
+            message = "Menghapus '$deletedTitle'",
+            category = NotificationCategory.SPLITBILL,
+            actionType = ActionType.DELETE
+        )
+
         _uiState.value = _uiState.value.copy(
             splitBills = _uiState.value.splitBills.filterNot {
                 it.id == billId
@@ -376,10 +403,13 @@ class SplitBillViewModel : ViewModel() {
 
     // Memperbarui data transaksi di riwayat
     private fun updateBillInHistory(bill: SplitBill) {
-        _uiState.value = _uiState.value.copy(
-            splitBills = _uiState.value.splitBills.map {
+        val updatedList = sortBillsNewestFirst(
+            _uiState.value.splitBills.map {
                 if (it.id == bill.id) bill else it
             }
+        )
+        _uiState.value = _uiState.value.copy(
+            splitBills = updatedList
         )
     }
 
@@ -419,7 +449,14 @@ class SplitBillViewModel : ViewModel() {
 
         _uiState.value = _uiState.value.copy(
             currentBill = bill,
-            splitBills = listOf(bill) + _uiState.value.splitBills
+            splitBills = sortBillsNewestFirst((listOf(bill) + _uiState.value.splitBills).distinctBy { it.id })
+        )
+
+        ActivityNotificationManager.addNotification(
+            title = "Split Bill Dibuat",
+            message = "Membuat Split Bill '$title' dengan total Rp ${total.toLong()}",
+            category = NotificationCategory.SPLITBILL,
+            actionType = ActionType.ADD
         )
 
         saveBillToSupabase(bill)

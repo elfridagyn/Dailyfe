@@ -81,6 +81,7 @@ fun ReminderNavGraph(
                     onItemClick = { id ->
                         navigate(ReminderRoute.Detail(id))
                     },
+                    onBackClick = onExit,
                     viewModel = viewModel
                 )
 

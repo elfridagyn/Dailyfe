@@ -30,6 +30,7 @@ sealed interface SplitBillRoute {
     object CalculateManual : SplitBillRoute
     object Detail : SplitBillRoute
     object PaymentStatus : SplitBillRoute
+    object History : SplitBillRoute
 }
 
 @Composable
@@ -140,7 +141,23 @@ fun SplitBillNavHost(
                     splitBillViewModel.clearCurrentBill()
                     navigate(SplitBillRoute.CalculateManual)
                 },
-                onSeeAllClick = {},
+                onSeeAllClick = {
+                    navigate(SplitBillRoute.History)
+                },
+                onBillClick = { bill ->
+                    isOpeningExistingBill = true
+                    splitBillViewModel.openBill(bill)
+                    selectedPayer = bill.participants.firstOrNull { it.isPaid }?.name
+                        ?: bill.participants.firstOrNull()?.name.orEmpty()
+                    navigate(SplitBillRoute.Detail)
+                }
+            )
+        }
+
+        SplitBillRoute.History -> {
+            SplitBillHistoryScreen(
+                bills = splitBillUiState.splitBills,
+                onBackClick = { back() },
                 onBillClick = { bill ->
                     isOpeningExistingBill = true
                     splitBillViewModel.openBill(bill)

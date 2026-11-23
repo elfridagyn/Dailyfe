@@ -5,14 +5,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +43,7 @@ private fun formatRupiah(amount: Long): String =
 fun ReminderListScreen(
     onAddClick: () -> Unit = {},
     onItemClick: (Int) -> Unit = {},
+    onBackClick: () -> Unit = {},
     viewModel: ReminderViewModel = viewModel()
 ) {
     val reminders by viewModel.filteredReminders.collectAsState()
@@ -50,7 +56,7 @@ fun ReminderListScreen(
             .fillMaxSize()
             .background(ReminderColors.Background)
     ) {
-        ReminderHeader(activeCount)
+        ReminderHeader(activeCount = activeCount, onBackClick = onBackClick)
 
         Row(
             modifier = Modifier
@@ -83,7 +89,7 @@ fun ReminderListScreen(
 }
 
 @Composable
-private fun ReminderHeader(activeCount: Int) {
+private fun ReminderHeader(activeCount: Int, onBackClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -92,12 +98,35 @@ private fun ReminderHeader(activeCount: Int) {
                 RoundedCornerShape(bottomStart = 40.dp, bottomEnd = 40.dp)
             )
             .statusBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 24.dp)
+            .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
-        Column {
-            Text("Pengingat", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp))
-            Text("$activeCount pengingat aktif minggu ini", color = Color.White, fontSize = 14.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(role = Role.Button, onClick = onBackClick),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ChevronLeft,
+                    contentDescription = "Kembali",
+                    tint = ReminderColors.RosePink,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column {
+                Text("Pengingat", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text("$activeCount pengingat aktif minggu ini", color = Color.White, fontSize = 13.sp)
+            }
         }
     }
 }
