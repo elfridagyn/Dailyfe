@@ -261,14 +261,6 @@ fun ProfileScreen(
 
                     MenuDivider()
 
-                    ProfileMenuItem(
-                        icon = Icons.Outlined.Notifications,
-                        title = "Pemberitahuan Aktivitas",
-                        subtitle = "Riwayat penambahan, edit, dan hapus data",
-                        onClick = onActivityNotificationsClick
-                    )
-
-                    MenuDivider()
 
                     ProfileMenuItem(
                         icon = Icons.Outlined.Notifications,
