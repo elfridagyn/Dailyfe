@@ -1,6 +1,7 @@
 
 package com.example.kostliv.feature.auth.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.kostliv.data.remote.SupabaseClient
@@ -131,7 +132,7 @@ class AuthViewModel : ViewModel() {
             )
 
             try {
-
+                Log.d("AuthViewModel", "Memulai registrasi: signUpWith(Email), redirectUrl='dailyfe://auth-callback'")
 
                 supabase.auth.signUpWith(
                     Email,
@@ -145,6 +146,7 @@ class AuthViewModel : ViewModel() {
                     }
                 }
 
+                Log.d("AuthViewModel", "signUpWith berhasil dieksekusi. Menunggu verifikasi email.")
 
                 _uiState.value = _uiState.value.copy(
                     userName = cleanName,
@@ -156,6 +158,11 @@ class AuthViewModel : ViewModel() {
                 )
 
             } catch (e: Exception) {
+                Log.e(
+                    "AuthViewModel",
+                    "Kegagalan registrasi Supabase Auth: ExceptionType=${e::class.qualifiedName}, Message=${e.message}",
+                    e
+                )
 
                 setError(
                     formatAuthErrorMessage(e.message, "Registrasi gagal. Coba lagi.")

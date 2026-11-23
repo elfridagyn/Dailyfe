@@ -1,14 +1,32 @@
 package com.example.kostliv.feature.journal.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.kostliv.data.remote.SupabaseClient
 import com.example.kostliv.feature.journal.model.JournalEntry
 import com.example.kostliv.feature.journal.model.MoodType
+import com.example.kostliv.feature.journal.repository.JournalRepository
+import com.example.kostliv.feature.journal.repository.JournalRepositoryImpl
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Calendar
-import java.util.UUID
+
+/**
+ * Event navigasi satu kali (One-time UI Event) yang dikirim setelah operasi remote berhasil.
+ */
+sealed interface JournalUiEvent {
+    data object SaveSuccess : JournalUiEvent
+    data object UpdateSuccess : JournalUiEvent
+    data object DeleteSuccess : JournalUiEvent
+}
 
 data class DailyMoodSummary(
     val day: Int,
@@ -24,7 +42,9 @@ data class JournalUiState(
     val entries: List<JournalEntry> = emptyList(),
     val selectedMoodFilter: MoodType? = null,
     val weeklySummary: List<DailyMoodSummary> = emptyList(),
-    val selectedGraphDay: DailyMoodSummary? = null
+    val selectedGraphDay: DailyMoodSummary? = null,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 ) {
     val filteredEntries: List<JournalEntry>
         get() {
@@ -42,86 +62,264 @@ data class JournalUiState(
         }
 }
 
-class JournalViewModel : ViewModel() {
+class JournalViewModel(
+    private val repository: JournalRepository = JournalRepositoryImpl(),
+    private val enableAutoSessionSync: Boolean = true,
+    initialEntries: List<JournalEntry> = emptyList(),
+    coroutineScope: kotlinx.coroutines.CoroutineScope? = null
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(JournalUiState())
+    private val scope: kotlinx.coroutines.CoroutineScope by lazy {
+        coroutineScope ?: viewModelScope
+    }
+
+    private val _uiState = MutableStateFlow(
+        JournalUiState(
+            entries = initialEntries,
+            weeklySummary = calculateWeeklySummary(initialEntries)
+        )
+    )
     val uiState: StateFlow<JournalUiState> = _uiState.asStateFlow()
 
+    private val _uiEvent = Channel<JournalUiEvent>(Channel.BUFFERED)
+    val uiEvent = _uiEvent.receiveAsFlow()
+
+    private var currentLoadedUserId: String? = null
+    private var hasLoadedSuccessfullyForUser: String? = null
+    private var fetchJob: Job? = null
+
     init {
-        val initialEntries = loadInitialDummyData()
-        val initialWeeklySummary = calculateWeeklySummary(initialEntries)
-        _uiState.value = JournalUiState(
-            entries = initialEntries,
-            weeklySummary = initialWeeklySummary
-        )
+        if (enableAutoSessionSync) {
+            observeAuthSession()
+        }
+    }
+
+    private fun observeAuthSession() {
+        scope.launch {
+            try {
+                SupabaseClient.client.auth.sessionStatus.collect { status ->
+                    when (status) {
+                        is SessionStatus.Authenticated -> {
+                            val actualUserId = status.session.user?.id ?: repository.getCurrentUserId()
+                            loadJournalsForUser(actualUserId, forceRefresh = false)
+                        }
+                        is SessionStatus.NotAuthenticated -> {
+                            clearData()
+                        }
+                        else -> Unit
+                    }
+                }
+            } catch (_: Exception) {
+                val fallbackUserId = repository.getCurrentUserId()
+                loadJournalsForUser(fallbackUserId, forceRefresh = false)
+            }
+        }
+    }
+
+    // ------------------- LOAD & SYNC DATA -------------------
+
+    fun loadJournalsForUser(userId: String?, forceRefresh: Boolean = false) {
+        if (userId == null) {
+            clearData()
+            return
+        }
+
+        // Pergantian akun: batalkan request lama dan bersihkan data lama seketika
+        if (userId != currentLoadedUserId) {
+            fetchJob?.cancel()
+            currentLoadedUserId = userId
+            hasLoadedSuccessfullyForUser = null
+            _uiState.update {
+                it.copy(
+                    entries = emptyList(),
+                    weeklySummary = calculateWeeklySummary(emptyList()),
+                    selectedMoodFilter = null,
+                    selectedGraphDay = null,
+                    isLoading = true,
+                    errorMessage = null
+                )
+            }
+        } else {
+            // Akun yang sama
+            if (!forceRefresh) {
+                // Sudah pernah dimuat sukses untuk akun ini (meskipun entries kosong)
+                if (hasLoadedSuccessfullyForUser == userId) {
+                    return
+                }
+                // Request sedang berjalan untuk user yang sama
+                if (fetchJob?.isActive == true) {
+                    return
+                }
+            }
+        }
+
+        val targetUserId = userId
+        fetchJob?.cancel()
+        fetchJob = scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val result = repository.getJournals()
+
+            // Perlindungan Stale Request: jika akun berubah saat request berjalan, abaikan hasil
+            if (targetUserId != currentLoadedUserId) return@launch
+
+            result.onSuccess { fetchResult ->
+                if (targetUserId != currentLoadedUserId) return@onSuccess
+                hasLoadedSuccessfullyForUser = targetUserId
+                val updatedWeekly = calculateWeeklySummary(fetchResult.entries)
+
+                _uiState.update { state ->
+                    state.copy(
+                        entries = fetchResult.entries,
+                        weeklySummary = updatedWeekly,
+                        isLoading = false,
+                        errorMessage = if (fetchResult.invalidRecordCount > 0) {
+                            "Terdapat ${fetchResult.invalidRecordCount} catatan jurnal yang tidak dapat dimuat karena data tidak valid."
+                        } else null,
+                        selectedGraphDay = state.selectedGraphDay?.let { selected ->
+                            updatedWeekly.find {
+                                it.day == selected.day && it.month == selected.month && it.year == selected.year
+                            }
+                        }
+                    )
+                }
+            }.onFailure { error ->
+                if (targetUserId != currentLoadedUserId) return@onFailure
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Gagal memuat jurnal."
+                    )
+                }
+            }
+        }
+    }
+
+    fun fetchJournals() {
+        loadJournalsForUser(repository.getCurrentUserId(), forceRefresh = false)
+    }
+
+    fun refreshJournals() {
+        loadJournalsForUser(repository.getCurrentUserId(), forceRefresh = true)
     }
 
     // ------------------- CRUD OPERATIONS -------------------
 
     fun addJournal(entry: JournalEntry) {
-        val uniqueEntry = if (_uiState.value.entries.any { it.id == entry.id }) {
-            entry.copy(id = UUID.randomUUID().toString())
-        } else {
-            entry
-        }
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val result = repository.addJournal(entry)
 
-        val updatedList = listOf(uniqueEntry) + _uiState.value.entries
-        val updatedWeekly = calculateWeeklySummary(updatedList)
+            result.onSuccess { savedEntry ->
+                val updatedList = listOf(savedEntry) + _uiState.value.entries.filterNot { it.id == savedEntry.id }
+                val updatedWeekly = calculateWeeklySummary(updatedList)
 
-        _uiState.update { state ->
-            state.copy(
-                entries = updatedList,
-                selectedMoodFilter = null, // Reset filter mood setelah penambahan jurnal berhasil
-                weeklySummary = updatedWeekly,
-                selectedGraphDay = state.selectedGraphDay?.let { selected ->
-                    updatedWeekly.find {
-                        it.day == selected.day && it.month == selected.month && it.year == selected.year
-                    }
+                _uiState.update { state ->
+                    state.copy(
+                        entries = updatedList,
+                        weeklySummary = updatedWeekly,
+                        selectedMoodFilter = null,
+                        isLoading = false,
+                        errorMessage = null,
+                        selectedGraphDay = state.selectedGraphDay?.let { selected ->
+                            updatedWeekly.find {
+                                it.day == selected.day && it.month == selected.month && it.year == selected.year
+                            }
+                        }
+                    )
                 }
-            )
+                _uiEvent.send(JournalUiEvent.SaveSuccess)
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Gagal menyimpan jurnal."
+                    )
+                }
+            }
         }
     }
 
     fun updateJournal(updatedEntry: JournalEntry) {
-        val currentEntries = _uiState.value.entries
-        val existing = currentEntries.find { it.id == updatedEntry.id } ?: return
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val result = repository.updateJournal(updatedEntry)
 
-        // createdAt jurnal lama harus dipertahankan ketika diedit
-        val entryToSave = updatedEntry.copy(createdAt = existing.createdAt)
-
-        val updatedList = currentEntries.map { entry ->
-            if (entry.id == updatedEntry.id) entryToSave else entry
-        }
-        val updatedWeekly = calculateWeeklySummary(updatedList)
-
-        _uiState.update { state ->
-            state.copy(
-                entries = updatedList,
-                weeklySummary = updatedWeekly,
-                selectedGraphDay = state.selectedGraphDay?.let { selected ->
-                    updatedWeekly.find {
-                        it.day == selected.day && it.month == selected.month && it.year == selected.year
-                    }
+            result.onSuccess { savedEntry ->
+                val updatedList = _uiState.value.entries.map {
+                    if (it.id == savedEntry.id) savedEntry else it
                 }
-            )
+                val updatedWeekly = calculateWeeklySummary(updatedList)
+
+                _uiState.update { state ->
+                    state.copy(
+                        entries = updatedList,
+                        weeklySummary = updatedWeekly,
+                        isLoading = false,
+                        errorMessage = null,
+                        selectedGraphDay = state.selectedGraphDay?.let { selected ->
+                            updatedWeekly.find {
+                                it.day == selected.day && it.month == selected.month && it.year == selected.year
+                            }
+                        }
+                    )
+                }
+                _uiEvent.send(JournalUiEvent.UpdateSuccess)
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Gagal memperbarui jurnal."
+                    )
+                }
+            }
         }
     }
 
     fun deleteJournal(id: String) {
-        val updatedList = _uiState.value.entries.filterNot { it.id == id }
-        val updatedWeekly = calculateWeeklySummary(updatedList)
+        scope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val result = repository.deleteJournal(id)
 
-        _uiState.update { state ->
-            state.copy(
-                entries = updatedList,
-                weeklySummary = updatedWeekly,
-                selectedGraphDay = state.selectedGraphDay?.let { selected ->
-                    updatedWeekly.find {
-                        it.day == selected.day && it.month == selected.month && it.year == selected.year
-                    }
+            result.onSuccess {
+                val updatedList = _uiState.value.entries.filterNot { it.id == id }
+                val updatedWeekly = calculateWeeklySummary(updatedList)
+
+                _uiState.update { state ->
+                    state.copy(
+                        entries = updatedList,
+                        weeklySummary = updatedWeekly,
+                        isLoading = false,
+                        errorMessage = null,
+                        selectedGraphDay = state.selectedGraphDay?.let { selected ->
+                            updatedWeekly.find {
+                                it.day == selected.day && it.month == selected.month && it.year == selected.year
+                            }
+                        }
+                    )
                 }
-            )
+                _uiEvent.send(JournalUiEvent.DeleteSuccess)
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = error.message ?: "Gagal menghapus jurnal."
+                    )
+                }
+            }
         }
+    }
+
+    fun clearData() {
+        fetchJob?.cancel()
+        currentLoadedUserId = null
+        hasLoadedSuccessfullyForUser = null
+        _uiState.value = JournalUiState(
+            weeklySummary = calculateWeeklySummary(emptyList())
+        )
+    }
+
+    fun clearErrorMessage() {
+        _uiState.update { it.copy(errorMessage = null) }
     }
 
     fun getJournalById(id: String): JournalEntry? {
@@ -154,7 +352,6 @@ class JournalViewModel : ViewModel() {
             firstDayOfWeek = Calendar.MONDAY
         }
 
-        // Hitung selisih hari menuju hari Senin pada minggu berjalan
         val currentDayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
         val daysFromMonday = if (currentDayOfWeek == Calendar.SUNDAY) {
             6
@@ -174,11 +371,9 @@ class JournalViewModel : ViewModel() {
             cal.add(Calendar.DAY_OF_MONTH, 1)
         }
 
-        // Kelompokkan jurnal berdasarkan tanggal (day, month, year)
         val dailyMatches = daysInfo.map { (d, m, y) ->
             val dayEntries = entries.filter { it.day == d && it.month == m && it.year == y }
             val count = dayEntries.size
-            // Mood terakhir ditentukan dari jurnal dengan createdAt terbesar pada hari tersebut
             val latest = dayEntries.maxByOrNull { it.createdAt }?.mood
             Triple(count, latest, Triple(d, m, y))
         }
@@ -202,256 +397,6 @@ class JournalViewModel : ViewModel() {
                 latestMood = latestMood,
                 barFraction = fraction
             )
-        }
-    }
-
-    // ------------------- DUMMY DATA -------------------
-
-    private fun loadInitialDummyData(): List<JournalEntry> {
-        val now = Calendar.getInstance()
-        val cal = (now.clone() as Calendar).apply {
-            firstDayOfWeek = Calendar.MONDAY
-        }
-        val currentDayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
-        val daysFromMonday = if (currentDayOfWeek == Calendar.SUNDAY) {
-            6
-        } else {
-            currentDayOfWeek - Calendar.MONDAY
-        }
-
-        fun makeEntryTime(dayOffset: Int, hour: Int, minute: Int): Pair<Triple<Int, Int, Int>, Long> {
-            val c = (cal.clone() as Calendar).apply {
-                add(Calendar.DAY_OF_MONTH, -daysFromMonday + dayOffset)
-                set(Calendar.HOUR_OF_DAY, hour)
-                set(Calendar.MINUTE, minute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val dateTriple = Triple(
-                c.get(Calendar.DAY_OF_MONTH),
-                c.get(Calendar.MONTH) + 1,
-                c.get(Calendar.YEAR)
-            )
-            return Pair(dateTriple, c.timeInMillis)
-        }
-
-        val todayOffset = daysFromMonday
-
-        return when {
-            // Jika hari ini Kamis atau setelahnya (Kamis, Jumat, Sabtu, Minggu)
-            todayOffset >= 3 -> {
-                val (monDate, monTime) = makeEntryTime(0, 21, 15)
-                val (tueDate1, tueTime1) = makeEntryTime(1, 9, 30)
-                val (tueDate2, tueTime2) = makeEntryTime(1, 20, 0)
-                val (wedDate, wedTime) = makeEntryTime(2, 16, 45)
-                val (thuDate, thuTime) = makeEntryTime(3, 11, 20)
-
-                listOf(
-                    JournalEntry(
-                        id = "dummy_1",
-                        title = "Mulai Kuliah Minggu Ini",
-                        content = "Hari pertama minggu ini cukup padat. Ada tiga mata kuliah berturut-turut dari pagi sampai sore. Badan rasanya lelah banget, butuh istirahat lebih awal malam ini.",
-                        mood = MoodType.TIRED,
-                        day = monDate.first,
-                        month = monDate.second,
-                        year = monDate.third,
-                        createdAt = monTime
-                    ),
-                    JournalEntry(
-                        id = "dummy_2",
-                        title = "Pagi yang Tenang",
-                        content = "Suasana kosan pagi ini adem banget. Sarapan bubur ayam di depan gang sambil mengulang materi kuliah yang kemarin.",
-                        mood = MoodType.NORMAL,
-                        day = tueDate1.first,
-                        month = tueDate1.second,
-                        year = tueDate1.third,
-                        createdAt = tueTime1
-                    ),
-                    JournalEntry(
-                        id = "dummy_3",
-                        title = "Makan Malam Bareng Teman Kos",
-                        content = "Malam ini diajak makan bareng sama anak-anak kos di warung pecel lele langganan. Seru banget bisa ngobrol santai dan ketawa lepas setelah seharian pusing praktikum.",
-                        mood = MoodType.HAPPY,
-                        day = tueDate2.first,
-                        month = tueDate2.second,
-                        year = tueDate2.third,
-                        createdAt = tueTime2
-                    ),
-                    JournalEntry(
-                        id = "dummy_4",
-                        title = "Tugas Praktikum Menumpuk",
-                        content = "Banyak deadline laporan praktikum yang numpuk barengan di minggu depan. Sempat overthinking dan bingung mau mulai cicil dari yang mana dulu.",
-                        mood = MoodType.STRESSED,
-                        day = wedDate.first,
-                        month = wedDate.second,
-                        year = wedDate.third,
-                        createdAt = wedTime
-                    ),
-                    JournalEntry(
-                        id = "dummy_5",
-                        title = "Belajar di Perpustakaan",
-                        content = "Hari ini ke perpus kampus ngerjain tugas mandiri. Suasananya tenang dan progres tugas lumayan jalan lancar.",
-                        mood = MoodType.NORMAL,
-                        day = thuDate.first,
-                        month = thuDate.second,
-                        year = thuDate.third,
-                        createdAt = thuTime
-                    )
-                )
-            }
-
-            // Jika hari ini Rabu
-            todayOffset == 2 -> {
-                val (monDate, monTime) = makeEntryTime(0, 21, 15)
-                val (tueDate1, tueTime1) = makeEntryTime(1, 9, 30)
-                val (tueDate2, tueTime2) = makeEntryTime(1, 20, 0)
-                val (wedDate, wedTime) = makeEntryTime(2, 11, 20)
-
-                listOf(
-                    JournalEntry(
-                        id = "dummy_1",
-                        title = "Mulai Kuliah Minggu Ini",
-                        content = "Hari pertama minggu ini cukup padat. Ada tiga mata kuliah berturut-turut dari pagi sampai sore. Badan rasanya lelah banget, butuh istirahat lebih awal malam ini.",
-                        mood = MoodType.TIRED,
-                        day = monDate.first,
-                        month = monDate.second,
-                        year = monDate.third,
-                        createdAt = monTime
-                    ),
-                    JournalEntry(
-                        id = "dummy_2",
-                        title = "Pagi yang Tenang",
-                        content = "Suasana kosan pagi ini adem banget. Sarapan bubur ayam di depan gang sambil mengulang materi kuliah yang kemarin.",
-                        mood = MoodType.NORMAL,
-                        day = tueDate1.first,
-                        month = tueDate1.second,
-                        year = tueDate1.third,
-                        createdAt = tueTime1
-                    ),
-                    JournalEntry(
-                        id = "dummy_3",
-                        title = "Makan Malam Bareng Teman Kos",
-                        content = "Malam ini diajak makan bareng sama anak-anak kos di warung pecel lele langganan. Seru banget bisa ngobrol santai dan ketawa lepas setelah seharian pusing praktikum.",
-                        mood = MoodType.HAPPY,
-                        day = tueDate2.first,
-                        month = tueDate2.second,
-                        year = tueDate2.third,
-                        createdAt = tueTime2
-                    ),
-                    JournalEntry(
-                        id = "dummy_4",
-                        title = "Tugas Praktikum Menumpuk",
-                        content = "Banyak deadline laporan praktikum yang numpuk barengan di minggu depan. Sempat overthinking dan bingung mau mulai cicil dari yang mana dulu.",
-                        mood = MoodType.STRESSED,
-                        day = wedDate.first,
-                        month = wedDate.second,
-                        year = wedDate.third,
-                        createdAt = wedTime
-                    )
-                )
-            }
-
-            // Jika hari ini Selasa
-            todayOffset == 1 -> {
-                val (monDate, monTime) = makeEntryTime(0, 21, 15)
-                val (tueDate1, tueTime1) = makeEntryTime(1, 8, 30)
-                val (tueDate2, tueTime2) = makeEntryTime(1, 10, 45)
-                val (tueDate3, tueTime3) = makeEntryTime(1, 12, 15)
-
-                listOf(
-                    JournalEntry(
-                        id = "dummy_1",
-                        title = "Mulai Kuliah Minggu Ini",
-                        content = "Hari pertama minggu ini cukup padat. Ada tiga mata kuliah berturut-turut dari pagi sampai sore. Badan rasanya lelah banget.",
-                        mood = MoodType.TIRED,
-                        day = monDate.first,
-                        month = monDate.second,
-                        year = monDate.third,
-                        createdAt = monTime
-                    ),
-                    JournalEntry(
-                        id = "dummy_2",
-                        title = "Pagi yang Tenang",
-                        content = "Suasana kosan pagi ini adem banget. Sarapan bubur ayam di depan gang sambil mengulang materi kuliah yang kemarin.",
-                        mood = MoodType.NORMAL,
-                        day = tueDate1.first,
-                        month = tueDate1.second,
-                        year = tueDate1.third,
-                        createdAt = tueTime1
-                    ),
-                    JournalEntry(
-                        id = "dummy_3",
-                        title = "Tugas Praktikum Mendadak",
-                        content = "Dosen mengumumkan tugas praktikum tambahan sebelum tengah hari. Sempat pusing dan kewalahan mengatur waktu.",
-                        mood = MoodType.STRESSED,
-                        day = tueDate2.first,
-                        month = tueDate2.second,
-                        year = tueDate2.third,
-                        createdAt = tueTime2
-                    ),
-                    JournalEntry(
-                        id = "dummy_4",
-                        title = "Makan Siang Bareng Teman",
-                        content = "Makan siang bareng teman sekelas setelah kuliah. Obrolan santai bikin mood membaik lagi.",
-                        mood = MoodType.HAPPY,
-                        day = tueDate3.first,
-                        month = tueDate3.second,
-                        year = tueDate3.third,
-                        createdAt = tueTime3
-                    )
-                )
-            }
-
-            // Jika hari ini Senin
-            else -> {
-                val (monDate1, monTime1) = makeEntryTime(0, 8, 0)
-                val (monDate2, monTime2) = makeEntryTime(0, 9, 30)
-                val (monDate3, monTime3) = makeEntryTime(0, 11, 0)
-                val (monDate4, monTime4) = makeEntryTime(0, 12, 30)
-
-                listOf(
-                    JournalEntry(
-                        id = "dummy_1",
-                        title = "Bangun Pagi di Hari Senin",
-                        content = "Bangun pagi rasanya masih mengantuk dan lelah setelah aktivitas akhir pekan.",
-                        mood = MoodType.TIRED,
-                        day = monDate1.first,
-                        month = monDate1.second,
-                        year = monDate1.third,
-                        createdAt = monTime1
-                    ),
-                    JournalEntry(
-                        id = "dummy_2",
-                        title = "Kuliah Teori Pagi",
-                        content = "Mengikuti materi kuliah pertama di minggu ini dengan fokus.",
-                        mood = MoodType.NORMAL,
-                        day = monDate2.first,
-                        month = monDate2.second,
-                        year = monDate2.third,
-                        createdAt = monTime2
-                    ),
-                    JournalEntry(
-                        id = "dummy_3",
-                        title = "Kuis Mendadak",
-                        content = "Ada kuis dadakan di akhir sesi kuliah. Lumayan bikin panik dan tegang.",
-                        mood = MoodType.STRESSED,
-                        day = monDate3.first,
-                        month = monDate3.second,
-                        year = monDate3.third,
-                        createdAt = monTime3
-                    ),
-                    JournalEntry(
-                        id = "dummy_4",
-                        title = "Makan Siang Enak",
-                        content = "Makan siang favorit setelah kuis. Rasa leganya bikin suasana hati jadi senang.",
-                        mood = MoodType.HAPPY,
-                        day = monDate4.first,
-                        month = monDate4.second,
-                        year = monDate4.third,
-                        createdAt = monTime4
-                    )
-                )
-            }
         }
     }
 }
