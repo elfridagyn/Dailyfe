@@ -2,6 +2,8 @@ package com.example.kostliv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.kostliv.data.remote.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,13 +46,24 @@ data class ActivityNotification(
 object ActivityNotificationManager {
     private var prefs: SharedPreferences? = null
     private val json = Json { ignoreUnknownKeys = true }
+    private var currentUserId: String = "guest"
 
     private val _notifications = MutableStateFlow<List<ActivityNotification>>(emptyList())
     val notifications: StateFlow<List<ActivityNotification>> = _notifications.asStateFlow()
 
+    private val _hasUnread = MutableStateFlow(false)
+    val hasUnread: StateFlow<Boolean> = _hasUnread.asStateFlow()
+
     fun init(context: Context) {
-        if (prefs == null) {
-            prefs = context.applicationContext.getSharedPreferences("dailyfe_activity_notifs", Context.MODE_PRIVATE)
+        val userId = try {
+            SupabaseClient.client.auth.currentUserOrNull()?.id ?: "guest"
+        } catch (_: Exception) {
+            "guest"
+        }
+
+        if (currentUserId != userId || prefs == null) {
+            currentUserId = userId
+            prefs = context.applicationContext.getSharedPreferences("dailyfe_activity_notifs_$currentUserId", Context.MODE_PRIVATE)
             loadFromPrefs()
         }
     }
@@ -67,6 +80,7 @@ object ActivityNotificationManager {
         } else {
             seedInitialNotifications()
         }
+        updateUnreadStatus()
     }
 
     private fun saveToPrefs() {
@@ -74,6 +88,11 @@ object ActivityNotificationManager {
             val encoded = json.encodeToString(_notifications.value)
             prefs?.edit()?.putString("notifications_json", encoded)?.apply()
         } catch (_: Exception) {}
+        updateUnreadStatus()
+    }
+
+    private fun updateUnreadStatus() {
+        _hasUnread.value = _notifications.value.any { !it.isRead }
     }
 
     private fun seedInitialNotifications() {
@@ -84,14 +103,8 @@ object ActivityNotificationManager {
                 message = "Aplikasi siap membantu kelola keuangan, habit, dan aktivitasmu.",
                 timestamp = now - 3600000,
                 categoryName = NotificationCategory.PROFILE.name,
-                actionTypeName = ActionType.UPDATE.name
-            ),
-            ActivityNotification(
-                title = "Pemberitahuan Aktivitas",
-                message = "Setiap kali kamu menambah, mengedit, atau menghapus data fitur, pemberitahuan akan otomatis tercatat di sini.",
-                timestamp = now - 1800000,
-                categoryName = NotificationCategory.TODO.name,
-                actionTypeName = ActionType.ADD.name
+                actionTypeName = ActionType.UPDATE.name,
+                isRead = false
             )
         )
         _notifications.value = sample
@@ -104,14 +117,30 @@ object ActivityNotificationManager {
         category: NotificationCategory,
         actionType: ActionType
     ) {
+        val userId = try {
+            SupabaseClient.client.auth.currentUserOrNull()?.id ?: "guest"
+        } catch (_: Exception) {
+            "guest"
+        }
+
+        if (userId != currentUserId) {
+            currentUserId = userId
+        }
+
         val newNotif = ActivityNotification(
             title = title,
             message = message,
             timestamp = System.currentTimeMillis(),
             categoryName = category.name,
-            actionTypeName = actionType.name
+            actionTypeName = actionType.name,
+            isRead = false
         )
         _notifications.value = listOf(newNotif) + _notifications.value
+        saveToPrefs()
+    }
+
+    fun markAllAsRead() {
+        _notifications.value = _notifications.value.map { it.copy(isRead = true) }
         saveToPrefs()
     }
 

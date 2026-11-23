@@ -96,7 +96,8 @@ private fun HabitHeaderBackground(height: Dp) {
 
 @Composable
 fun HabitOverviewScreen(
-    viewModel: HabitViewModel = viewModel()
+    viewModel: HabitViewModel = viewModel(),
+    onBackClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -111,7 +112,8 @@ fun HabitOverviewScreen(
                 onToggleCheck = { habitId ->
                     viewModel.toggleCheckHabit(habitId, uiState.selectedDate)
                 },
-                onRetry = viewModel::loadHabits
+                onRetry = viewModel::loadHabits,
+                onBackClick = onBackClick
             )
 
         HabitScreenType.DETAIL ->
@@ -145,7 +147,8 @@ private fun HabitOverviewContent(
     onNextWeek: () -> Unit,
     onSelectHabit: (HabitItem) -> Unit,
     onToggleCheck: (String) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onBackClick: () -> Unit
 ) {
     val progressPercentage = remember(uiState.completedCount, uiState.totalCount) {
         if (uiState.totalCount > 0) {
@@ -192,19 +195,40 @@ private fun HabitOverviewContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Habit Tracker",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 14.sp
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .clickable(role = Role.Button, onClick = onBackClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronLeft,
+                                contentDescription = "Kembali",
+                                tint = RosePink,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
 
-                        Text(
-                            text = if (uiState.selectedDate == LocalDate.now()) "Target Hari Ini" else "Target Harian",
-                            color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column {
+                            Text(
+                                text = "Habit Tracker",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 14.sp
+                            )
+
+                            Text(
+                                text = if (uiState.selectedDate == LocalDate.now()) "Target Hari Ini" else "Target Harian",
+                                color = Color.White,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     Surface(

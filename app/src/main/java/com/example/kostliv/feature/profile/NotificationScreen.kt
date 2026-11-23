@@ -84,6 +84,7 @@ fun ActivityNotificationScreen(
 
     LaunchedEffect(Unit) {
         ActivityNotificationManager.init(context)
+        ActivityNotificationManager.markAllAsRead()
     }
 
     val notifications by ActivityNotificationManager.notifications.collectAsState()
