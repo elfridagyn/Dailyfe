@@ -1,7 +1,10 @@
 package com.example.kostliv.navigation
 
 import android.net.Uri
-
+import com.example.kostliv.ui.screens.SupabaseConnectionTestScreen
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.kostliv.feature.reminder.ReminderNavGraph
+import com.example.kostliv.feature.reminder.ReminderViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -39,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import com.example.kostliv.feature.auth.AuthBrandHeader
 import com.example.kostliv.feature.auth.WelcomeCard
 import com.example.kostliv.feature.auth.LoginCard
@@ -46,7 +52,10 @@ import com.example.kostliv.feature.auth.RegisterCard
 import com.example.kostliv.feature.auth.SplashScreen
 import com.example.kostliv.feature.auth.ForgotPasswordScreen
 import com.example.kostliv.feature.auth.ResetSentScreen
+import com.example.kostliv.feature.auth.ResetPasswordScreen
+import com.example.kostliv.feature.auth.RegisterSentScreen
 import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
+import io.github.jan.supabase.auth.handleDeeplinks
 
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
@@ -60,24 +69,19 @@ import com.example.kostliv.feature.journal.screens.AddJournalScreen
 import com.example.kostliv.feature.journal.screens.EditJournalScreen
 import com.example.kostliv.feature.journal.screens.JournalDetailScreen
 import com.example.kostliv.feature.journal.screens.JournalScreen
+import com.example.kostliv.feature.journal.viewmodel.JournalUiEvent
 import com.example.kostliv.feature.journal.viewmodel.JournalViewModel
 
 import com.example.kostliv.feature.profile.EditProfileScreen
 import com.example.kostliv.feature.profile.ProfileScreen
+import com.example.kostliv.feature.profile.NotificationScreen
+import com.example.kostliv.feature.profile.ActivityNotificationScreen
+import com.example.kostliv.feature.profile.NotificationSettingsScreen
+import com.example.kostliv.feature.profile.PrivacySecurityScreen
+import com.example.kostliv.feature.profile.AppSettingsScreen
+import com.example.kostliv.feature.profile.HelpScreen
 
-import com.example.kostliv.feature.splitbill.CalculateManualScreen
-import com.example.kostliv.feature.splitbill.ManualSplitResult
-import com.example.kostliv.feature.splitbill.ScanReceiptScreen
-import com.example.kostliv.feature.splitbill.SplitBillOverviewScreen
-import com.example.kostliv.feature.splitbill.ReceiptReviewScreen
-import com.example.kostliv.feature.splitbill.ReceiptReviewData
-import com.example.kostliv.feature.splitbill.ReceiptReviewItem
-import com.example.kostliv.feature.splitbill.EditReceiptScreen
-import com.example.kostliv.feature.splitbill.ParticipantsScreen
-import com.example.kostliv.feature.splitbill.ItemAllocationScreen
-import com.example.kostliv.feature.splitbill.SplitBillDetailScreen
-import com.example.kostliv.feature.splitbill.PaymentStatusScreen
-import com.example.kostliv.feature.splitbill.model.SplitBillParticipant
+import com.example.kostliv.feature.splitbill.SplitBillNavHost
 import com.example.kostliv.feature.splitbill.viewmodel.SplitBillViewModel
 
 import com.example.kostliv.feature.todo.model.TodoItem
@@ -91,13 +95,23 @@ import java.util.Locale
 
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+    intent: android.content.Intent? = null
+) {
 
     var currentScreen by remember {
         mutableStateOf("splash")
     }
 
+    var previousScreen by remember {
+        mutableStateOf("home")
+    }
+
     var resetEmail by remember {
+        mutableStateOf("")
+    }
+
+    var registerEmail by remember {
         mutableStateOf("")
     }
 
@@ -154,34 +168,22 @@ fun AppNavigation() {
         mutableStateOf<Uri?>(null)
     }
 
-    // DATA SPLIT BILL
-
-    var selectedParticipants by remember {
-        mutableStateOf(listOf<String>())
-    }
-
-    var selectedPayer by remember {
-        mutableStateOf("")
-    }
-
-    var splitBillResults by remember {
-        mutableStateOf<Map<String, Long>>(emptyMap())
-    }
-
-    var paidMembers by remember {
-        mutableStateOf(setOf<String>())
-    }
-
-    var isOpeningExistingBill by remember {
+    var hideBalance by remember {
         mutableStateOf(false)
     }
 
-    var manualSplitResult by remember {
-        mutableStateOf<ManualSplitResult?>(null)
+    var currentCurrency by remember {
+        mutableStateOf("IDR (Rp)")
     }
 
-    var selectedReceiptUri by remember {
-        mutableStateOf<Uri?>(null)
+    // DATA SPLIT BILL
+
+    var isSplitBillSubScreen by remember {
+        mutableStateOf(false)
+    }
+
+    var scanReceiptRequest by remember {
+        mutableIntStateOf(0)
     }
 
     // DATA JOURNAL
@@ -190,17 +192,121 @@ fun AppNavigation() {
         mutableStateOf<String?>(null)
     }
 
+    var addReminderRequest by remember {
+        mutableIntStateOf(0)
+    }
+
     // VIEWMODEL
+
 
     val authViewModel: AuthViewModel = viewModel()
     val habitViewModel: HabitViewModel = viewModel()
     val dompetKuViewModel: DompetKuViewModel = viewModel()
     val splitBillViewModel: SplitBillViewModel = viewModel()
     val journalViewModel: JournalViewModel = viewModel()
+    val reminderViewModel: ReminderViewModel = viewModel()
 
     val authUiState by authViewModel.uiState.collectAsState()
+    LaunchedEffect(authUiState.logoutCompleted) {
+        if (authUiState.logoutCompleted) {
+            currentScreen = "welcome"
+            currentTab = "home"
+            splitBillViewModel.clearBills()
+            dompetKuViewModel.clearData()
+
+            authViewModel.consumeLogoutCompleted()
+        }
+    }
+// NAVIGASI SETELAH LOGIN BERHASIL
+    LaunchedEffect(authUiState.isLoggedIn) {
+        if (authUiState.isLoggedIn) {
+            profileEmail = authUiState.userEmail
+            profileName = authUiState.userName
+            splitBillViewModel.fetchSplitBills()
+            dompetKuViewModel.fetchDompetKuData()
+
+            currentScreen = "home"
+            currentTab = "home"
+        }
+    }
+
+// NAVIGASI SETELAH REGISTER BERHASIL
+    LaunchedEffect(authUiState.registrationCompleted) {
+        if (authUiState.registrationCompleted) {
+            registerEmail = authUiState.userEmail
+            profileName = authUiState.userName
+            profileEmail = authUiState.userEmail
+
+            currentScreen = "register_sent"
+
+            authViewModel.consumeRegistrationCompleted()
+        }
+    }
+
+// NAVIGASI SETELAH EMAIL RESET TERKIRIM
+    LaunchedEffect(authUiState.resetEmailSent) {
+        if (authUiState.resetEmailSent) {
+            resetEmail = authUiState.userEmail
+            currentScreen = "reset_sent"
+
+            authViewModel.consumeResetEmailSent()
+        }
+    }
+
+// HANDLE DEEP LINK (MISAL RESET PASSWORD RECOVERY)
+    LaunchedEffect(intent) {
+        if (intent != null) {
+            val data = intent.data
+            if (data != null && data.scheme == "dailyfe" && data.host == "auth-callback") {
+                val isRecovery = data.encodedFragment?.contains("type=recovery") == true ||
+                        data.getQueryParameter("type") == "recovery" ||
+                        data.toString().contains("type=recovery")
+
+                try {
+                    com.example.kostliv.data.remote.SupabaseClient.client.handleDeeplinks(
+                        intent = intent,
+                        onSessionSuccess = {
+                            if (isRecovery) {
+                                currentScreen = "reset_password"
+                            }
+                        },
+                        onError = {
+                            if (isRecovery) {
+                                currentScreen = "reset_password"
+                            }
+                        }
+                    )
+                } catch (_: Exception) {}
+
+                if (isRecovery) {
+                    currentScreen = "reset_password"
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(authUiState.passwordResetCompleted) {
+        if (authUiState.passwordResetCompleted) {
+            currentScreen = "login"
+            authViewModel.consumePasswordResetCompleted()
+        }
+    }
+
+    // NAVIGASI JOURNAL SETELAH OPERASI REMOTE SUKSES
+    LaunchedEffect(Unit) {
+        journalViewModel.uiEvent.collect { event ->
+            when (event) {
+                is JournalUiEvent.SaveSuccess,
+                is JournalUiEvent.UpdateSuccess,
+                is JournalUiEvent.DeleteSuccess -> {
+                    selectedJournalId = null
+                    currentScreen = "journal"
+                }
+            }
+        }
+    }
+
     val dompetKuUiState by dompetKuViewModel.uiState.collectAsState()
-    val splitBillUiState by splitBillViewModel.uiState.collectAsState()
     val journalUiState by journalViewModel.uiState.collectAsState()
 
     // PERHITUNGAN UANG HARIAN
@@ -236,27 +342,6 @@ fun AppNavigation() {
 
     val remainingMoney = dompetKuUiState.totalBudgetRemaining
 
-    // DATA DUMMY STRUK
-
-    var receiptData by remember {
-        mutableStateOf(
-            ReceiptReviewData(
-                title = "Split Bill",
-                date = "03 November 2026",
-                items = listOf(
-                    ReceiptReviewItem(1, "Nasi Goreng", 1, 25000),
-                    ReceiptReviewItem(2, "Mie Ayam", 1, 18000),
-                    ReceiptReviewItem(3, "Es Teh", 2, 10000),
-                    ReceiptReviewItem(4, "Air Mineral", 1, 5000)
-                ),
-                taxPercent = 10,
-                service = 0L,
-                discount = 0L,
-                other = 0L
-            )
-        )
-    }
-
 
 
     // KONDISI HALAMAN
@@ -267,7 +352,10 @@ fun AppNavigation() {
         "login",
         "register",
         "forgot_password",
-        "reset_sent"
+        "reset_sent",
+        "reset_password",
+        "register_sent",
+        "supabase_test"
     )
 
     val isAuthCardScreen = currentScreen in listOf(
@@ -281,14 +369,21 @@ fun AppNavigation() {
                 currentScreen == "dompetku_form") &&
                 !dompetKuUiState.isRootDashboard
 
-    val isSplitBillSubScreen =
-        currentScreen.startsWith("splitbill_")
-
     val isJournalSubScreen =
         currentScreen in listOf(
             "journal_form",
             "journal_detail",
             "journal_edit"
+        )
+
+    val isProfileSubScreen =
+        currentScreen in listOf(
+            "edit_profile",
+            "notifications",
+            "activity_notifications",
+            "privacy_security",
+            "app_settings",
+            "help"
         )
 
     val habitUiState by habitViewModel.uiState.collectAsState()
@@ -301,7 +396,7 @@ fun AppNavigation() {
         currentScreen = when (currentScreen) {
             "welcome" -> "welcome"
             "login", "register" -> "welcome"
-            "forgot_password", "reset_sent" -> "login"
+            "forgot_password", "reset_sent", "reset_password", "register_sent" -> "login"
             else -> "welcome"
         }
 
@@ -315,27 +410,16 @@ fun AppNavigation() {
     ) {
         currentScreen = when (currentScreen) {
 
-            "splitbill_manual" -> "splitbill"
-            "splitbill_scan" -> "splitbill"
-            "splitbill_review" -> "splitbill_scan"
-            "splitbill_edit_receipt" -> "splitbill_review"
-            "splitbill_participants" -> "splitbill_review"
-            "splitbill_allocation" -> "splitbill_participants"
-            "splitbill_payment" -> "splitbill_detail"
-
-            "splitbill_detail" -> {
-                when {
-                    isOpeningExistingBill -> "splitbill"
-                    manualSplitResult != null -> "splitbill_manual"
-                    else -> "splitbill_allocation"
-                }
-            }
-
             "journal_edit" -> "journal_detail"
             "journal_detail" -> "journal"
             "journal_form" -> "journal"
 
+            "activity_notifications" -> if (previousScreen == "home") "home" else "profile"
+            "notifications" -> "profile"
             "edit_profile" -> "profile"
+            "privacy_security" -> "profile"
+            "app_settings" -> "profile"
+            "help" -> "profile"
 
             "profile",
             "habit",
@@ -365,10 +449,26 @@ fun AppNavigation() {
             label = "Tulis"
         )
 
+        "reminder" -> BottomAction(
+            icon = Icons.Outlined.Add,
+            label = "Tambah Pengingat"
+        )
+
         else -> BottomAction(
             icon = Icons.Outlined.Add,
             label = "Tambah"
         )
+    }
+
+    // TAMPILKAN SPLASH SCREEN DULU TANPA SCAFFOLD / TRANSISI
+
+    if (currentScreen == "splash") {
+        SplashScreen(
+            onContinue = {
+                currentScreen = "welcome"
+            }
+        )
+        return
     }
 
     // SCAFFOLD UTAMA
@@ -383,7 +483,8 @@ fun AppNavigation() {
                 !isAuthScreen &&
                 !isDompetKuSubScreen &&
                 !isSplitBillSubScreen &&
-                !isJournalSubScreen
+                !isJournalSubScreen &&
+                !isProfileSubScreen
             ) {
 
                 DynamicBottomBar(
@@ -419,10 +520,14 @@ fun AppNavigation() {
                                 currentTab = "finance"
                             }
 
-                            "splitbill" -> currentScreen = "splitbill_scan"
+                            "reminder" -> {
+                                addReminderRequest++
+                            }
+
+                            "splitbill" -> scanReceiptRequest++
                             "journal" -> currentScreen = "journal_form"
                             "todo" -> currentScreen = "todo_form"
-                            "reminder" -> currentScreen = "reminder_form"
+
                         }
                     }
                 )
@@ -523,18 +628,7 @@ fun AppNavigation() {
                                     errorMessage = authUiState.errorMessage,
 
                                     onLoginClick = { email, password ->
-
-                                        val isSuccess =
-                                            authViewModel.login(email, password)
-
-                                        if (isSuccess) {
-
-                                            profileEmail = email
-                                            profileName = email.substringBefore("@")
-
-                                            currentScreen = "home"
-                                            currentTab = "home"
-                                        }
+                                        authViewModel.login(email, password)
                                     },
 
                                     onRegisterClick = {
@@ -557,21 +651,11 @@ fun AppNavigation() {
                                     errorMessage = authUiState.errorMessage,
 
                                     onRegisterClick = { name, email, password ->
-
-                                        val isSuccess = authViewModel.register(
+                                        authViewModel.register(
                                             name = name,
                                             email = email,
                                             password = password
                                         )
-
-                                        if (isSuccess) {
-
-                                            profileName = name
-                                            profileEmail = email
-
-                                            authViewModel.clearMessage()
-                                            currentScreen = "login"
-                                        }
                                     },
 
                                     onLoginClick = {
@@ -629,16 +713,12 @@ fun AppNavigation() {
                 ) { screen ->
 
                     when (screen) {
+                        // SUPABASE CONNECTION TEST
 
-                        // SPLASH SCREEN
+                        "supabase_test" -> {
 
-                        "splash" -> {
+                            SupabaseConnectionTestScreen()
 
-                            SplashScreen(
-                                onContinue = {
-                                    currentScreen = "welcome"
-                                }
-                            )
                         }
 
                         // FORGOT PASSWORD
@@ -654,14 +734,7 @@ fun AppNavigation() {
                                 },
 
                                 onSendClick = { email ->
-
-                                    val isSuccess =
-                                        authViewModel.sendResetEmail(email)
-
-                                    if (isSuccess) {
-                                        resetEmail = email
-                                        currentScreen = "reset_sent"
-                                    }
+                                    authViewModel.sendResetEmail(email)
                                 }
                             )
                         }
@@ -680,6 +753,39 @@ fun AppNavigation() {
                             )
                         }
 
+                        // RESET PASSWORD (BUAT PASSWORD BARU)
+
+                        "reset_password" -> {
+
+                            ResetPasswordScreen(
+                                errorMessage = authUiState.errorMessage,
+                                isLoading = authUiState.isLoading,
+
+                                onBackClick = {
+                                    authViewModel.clearMessage()
+                                    currentScreen = "login"
+                                },
+
+                                onSubmitClick = { newPassword, _ ->
+                                    authViewModel.updatePassword(newPassword)
+                                }
+                            )
+                        }
+
+                        // REGISTER SENT
+
+                        "register_sent" -> {
+
+                            RegisterSentScreen(
+                                email = registerEmail,
+
+                                onBackToLogin = {
+                                    authViewModel.clearMessage()
+                                    currentScreen = "login"
+                                }
+                            )
+                        }
+
                         // HOME
 
                         "home" -> {
@@ -688,6 +794,7 @@ fun AppNavigation() {
                                 profileName = profileName,
                                 remainingMoney = remainingMoney,
                                 dailyAllowance = dailyAllowance,
+                                hasBudget = dompetKuUiState.totalBudgetLimit > 0L,
                                 todoItems = todoItems,
                                 scheduleItems = scheduleItems,
 
@@ -696,11 +803,16 @@ fun AppNavigation() {
                                     currentScreen = destination
 
                                     currentTab = when (destination) {
-                                        "todo", "habit" -> "activity"
+                                        "todo" -> "activity"
                                         "dompetku" -> "finance"
                                         "profile" -> "profile"
                                         else -> "home"
                                     }
+                                },
+
+                                onNotificationClick = {
+                                    previousScreen = currentScreen
+                                    currentScreen = "activity_notifications"
                                 }
                             )
                         }
@@ -727,485 +839,30 @@ fun AppNavigation() {
                         "habit" -> {
 
                             HabitOverviewScreen(
-                                viewModel = habitViewModel
-                            )
-                        }
-
-                        // SPLIT BILL OVERVIEW
-
-                        "splitbill" -> {
-
-                            SplitBillOverviewScreen(
-                                viewModel = splitBillViewModel,
-
+                                viewModel = habitViewModel,
                                 onBackClick = {
                                     currentScreen = "home"
                                     currentTab = "home"
-                                },
-
-                                onScanReceiptClick = {
-                                    isOpeningExistingBill = false
-                                    splitBillViewModel.clearCurrentBill()
-                                    currentScreen = "splitbill_scan"
-                                },
-
-                                onManualClick = {
-                                    isOpeningExistingBill = false
-                                    splitBillViewModel.clearCurrentBill()
-                                    currentScreen = "splitbill_manual"
-                                },
-
-                                onSeeAllClick = {
-                                    // Halaman riwayat lengkap dibuat nanti.
-                                },
-
-                                onBillClick = { bill ->
-
-                                    isOpeningExistingBill = true
-
-                                    splitBillViewModel.openBill(bill)
-
-                                    currentScreen = "splitbill_detail"
                                 }
                             )
                         }
 
-                        // SCAN STRUK
+                        // SPLIT BILL
 
-                        "splitbill_scan" -> {
+                        "splitbill" -> {
 
-                            ScanReceiptScreen(
-                                onBackClick = {
-                                    currentScreen = "splitbill"
+                            SplitBillNavHost(
+                                onExit = {
+                                    currentScreen = "home"
+                                    currentTab = "home"
                                 },
-
-                                onImageSelected = { uri ->
-
-                                    selectedReceiptUri = uri
-
-                                    currentScreen = "splitbill_review"
-                                }
-                            )
-                        }
-
-                        // REVIEW STRUK
-
-                        "splitbill_review" -> {
-
-                            val receiptUri = selectedReceiptUri
-
-                            if (receiptUri != null) {
-
-                                ReceiptReviewScreen(
-                                    receiptUri = receiptUri,
-                                    data = receiptData,
-
-                                    onBackClick = {
-                                        currentScreen = "splitbill_scan"
-                                    },
-
-                                    onRescanClick = {
-                                        currentScreen = "splitbill_scan"
-                                    },
-
-                                    onEditDetailsClick = {
-                                        currentScreen = "splitbill_edit_receipt"
-                                    },
-
-                                    onConfirmClick = {
-                                        currentScreen = "splitbill_participants"
-                                    }
-                                )
-
-                            } else {
-
-                                LaunchedEffect(Unit) {
-                                    currentScreen = "splitbill_scan"
-                                }
-                            }
-                        }
-
-                        // PILIH ANGGOTA
-
-                        "splitbill_participants" -> {
-
-                            ParticipantsScreen(
-                                currentUserName = profileName,
-
-                                onBackClick = {
-                                    currentScreen = "splitbill_review"
+                                profileName = profileName,
+                                scanRequest = scanReceiptRequest,
+                                onSubScreenChange = { isSubScreen ->
+                                    isSplitBillSubScreen = isSubScreen
                                 },
-
-                                onConfirmClick = { participants, payer ->
-
-                                    selectedParticipants = participants
-                                    selectedPayer = payer
-                                    paidMembers = setOf(payer)
-
-                                    currentScreen = "splitbill_allocation"
-                                }
-                            )
-                        }
-
-                        // ALOKASI ITEM
-
-                        "splitbill_allocation" -> {
-
-                            ItemAllocationScreen(
-                                items = receiptData.items,
-                                participants = selectedParticipants,
-                                taxPercent = receiptData.taxPercent,
-                                service = receiptData.service,
-                                discount = receiptData.discount,
-                                other = receiptData.other,
-                                currentUser = profileName,
-
-                                onBackClick = {
-                                    currentScreen = "splitbill_participants"
-                                },
-
-                                onConfirmClick = { results ->
-
-                                    splitBillResults = results
-
-                                    currentScreen = "splitbill_detail"
-                                }
-                            )
-                        }
-
-                        // DETAIL SPLIT BILL
-
-                        "splitbill_detail" -> {
-
-                            val existingBill = if (isOpeningExistingBill) {
-                                splitBillUiState.currentBill
-                            } else {
-                                null
-                            }
-
-                            val detailParticipants =
-                                existingBill?.participants?.map { it.name }
-                                    ?: selectedParticipants
-
-                            val detailPayer = if (existingBill != null) {
-
-                                existingBill.participants
-                                    .firstOrNull { it.name == profileName }
-                                    ?.name
-                                    ?: existingBill.participants
-                                        .firstOrNull()
-                                        ?.name
-                                        .orEmpty()
-
-                            } else {
-
-                                selectedPayer
-                            }
-
-                            val detailTotals =
-                                existingBill?.participants?.associate {
-                                    it.name to it.amount.toLong()
-                                } ?: splitBillResults
-
-                            val detailPaidMembers =
-                                existingBill?.participants
-                                    ?.filter { it.isPaid }
-                                    ?.map { it.name }
-                                    ?.toSet() ?: paidMembers
-
-                            SplitBillDetailScreen(
-                                participants = detailParticipants,
-                                payer = detailPayer,
-                                memberTotals = detailTotals,
-                                paidMembers = detailPaidMembers,
-
-                                title = existingBill?.title
-                                    ?: manualSplitResult?.title
-                                    ?: "Makan Bersama",
-
-                                date = existingBill?.date
-                                    ?: manualSplitResult?.date
-                                    ?: "2 November 2026",
-
-                                onBackClick = {
-
-                                    currentScreen = when {
-                                        isOpeningExistingBill -> "splitbill"
-                                        manualSplitResult != null -> "splitbill_manual"
-                                        else -> "splitbill_allocation"
-                                    }
-                                },
-
-                                onDeleteClick = {
-
-                                    val billId =
-                                        splitBillUiState.currentBill?.id
-
-                                    if (billId != null) {
-                                        splitBillViewModel.deleteBill(billId)
-                                    }
-
-                                    splitBillViewModel.clearCurrentBill()
-
-                                    isOpeningExistingBill = false
-
-                                    currentScreen = "splitbill"
-                                },
-
-                                onSettlementClick = {
-                                    currentScreen = "splitbill_payment"
-                                },
-
-                                onFinishClick = {
-
-                                    if (isOpeningExistingBill) {
-
-                                        val bill =
-                                            splitBillUiState.currentBill
-
-                                        if (bill != null) {
-
-                                            splitBillViewModel.saveSettlement()
-
-                                            val personalAmount =
-                                                bill.participants
-                                                    .firstOrNull {
-                                                        it.name.equals(
-                                                            profileName,
-                                                            ignoreCase = true
-                                                        )
-                                                    }
-                                                    ?.amount
-                                                    ?.toLong() ?: 0L
-
-                                            dompetKuViewModel.addSplitBillExpense(
-                                                splitBillId = bill.id,
-                                                title = bill.title,
-                                                amount = personalAmount,
-                                                date = bill.date
-                                            )
-                                        }
-
-                                    } else {
-
-                                        val participants =
-                                            selectedParticipants.map { name ->
-
-                                                SplitBillParticipant(
-                                                    id = name,
-                                                    name = name,
-
-                                                    amount = (
-                                                            splitBillResults[name]
-                                                                ?: 0L
-                                                            ).toDouble(),
-
-                                                    isPaid =
-                                                        name in paidMembers ||
-                                                                name == selectedPayer
-                                                )
-                                            }
-
-                                        val title =
-                                            manualSplitResult?.title
-                                                ?: "Makan Bersama"
-
-                                        val date =
-                                            manualSplitResult?.date
-                                                ?: SimpleDateFormat(
-                                                    "dd MMMM yyyy",
-                                                    Locale("id", "ID")
-                                                ).format(Date())
-
-                                        splitBillViewModel.saveNewSplitBill(
-                                            title = title,
-                                            date = date,
-                                            participants = participants
-                                        )
-
-                                        val savedBill =
-                                            splitBillViewModel.uiState.value.currentBill
-
-                                        if (savedBill != null) {
-
-                                            val personalAmount =
-                                                savedBill.participants
-                                                    .firstOrNull {
-                                                        it.name.equals(
-                                                            profileName,
-                                                            ignoreCase = true
-                                                        )
-                                                    }
-                                                    ?.amount
-                                                    ?.toLong() ?: 0L
-
-                                            dompetKuViewModel.addSplitBillExpense(
-                                                splitBillId = savedBill.id,
-                                                title = savedBill.title,
-                                                amount = personalAmount,
-                                                date = savedBill.date
-                                            )
-                                        }
-                                    }
-
-                                    isOpeningExistingBill = false
-                                    manualSplitResult = null
-                                    selectedParticipants = emptyList()
-                                    selectedPayer = ""
-                                    splitBillResults = emptyMap()
-                                    paidMembers = emptySet()
-
-                                    currentScreen = "splitbill"
-                                }
-                            )
-                        }
-
-                        // STATUS PEMBAYARAN
-
-                        "splitbill_payment" -> {
-
-                            val existingBill = if (isOpeningExistingBill) {
-                                splitBillUiState.currentBill
-                            } else {
-                                null
-                            }
-
-                            val paymentParticipants =
-                                existingBill?.participants?.map { it.name }
-                                    ?: selectedParticipants
-
-                            val paymentTotals =
-                                existingBill?.participants?.associate {
-                                    it.name to it.amount.toLong()
-                                } ?: splitBillResults
-
-                            val paymentPaidMembers =
-                                existingBill?.participants
-                                    ?.filter { it.isPaid }
-                                    ?.map { it.name }
-                                    ?.toSet() ?: paidMembers
-
-                            val paymentPayer = if (existingBill != null) {
-
-                                existingBill.participants
-                                    .firstOrNull { it.name == profileName }
-                                    ?.name
-                                    ?: existingBill.participants
-                                        .firstOrNull()
-                                        ?.name
-
-                            } else {
-
-                                selectedPayer
-                            }
-
-                            PaymentStatusScreen(
-                                participants = paymentParticipants,
-                                memberTotals = paymentTotals,
-                                initialPaidMembers = paymentPaidMembers,
-                                payer = paymentPayer,
-
-                                onBackClick = {
-                                    currentScreen = "splitbill_detail"
-                                },
-
-                                onDoneClick = { updatedPaidMembers ->
-
-                                    paidMembers = updatedPaidMembers +
-                                            listOfNotNull(paymentPayer)
-
-                                    if (isOpeningExistingBill) {
-
-                                        val bill =
-                                            splitBillUiState.currentBill
-
-                                        bill?.let {
-
-                                            val updatedParticipants =
-                                                it.participants.map { participant ->
-
-                                                    participant.copy(
-                                                        isPaid =
-                                                            participant.name in paidMembers
-                                                    )
-                                                }
-
-                                            splitBillViewModel.updateCurrentBill(
-                                                it.copy(
-                                                    participants =
-                                                        updatedParticipants,
-
-                                                    isSettled =
-                                                        updatedParticipants.isNotEmpty() &&
-                                                                updatedParticipants.all {
-                                                                        participant ->
-                                                                    participant.isPaid
-                                                                }
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    currentScreen = "splitbill_detail"
-                                }
-                            )
-                        }
-
-                        // EDIT STRUK
-
-                        "splitbill_edit_receipt" -> {
-
-                            EditReceiptScreen(
-                                data = receiptData,
-
-                                onDataChange = { updatedData ->
-                                    receiptData = updatedData
-                                },
-
-                                onBackClick = {
-                                    currentScreen = "splitbill_review"
-                                },
-
-                                onSaveClick = {
-                                    currentScreen = "splitbill_review"
-                                }
-                            )
-                        }
-
-                        // HITUNG MANUAL
-
-                        "splitbill_manual" -> {
-
-                            CalculateManualScreen(
-                                onBackClick = {
-                                    currentScreen = "splitbill"
-                                },
-
-                                initialMembers = listOf(profileName),
-                                initialResult = manualSplitResult,
-
-                                onConfirm = { result ->
-
-                                    manualSplitResult = result
-
-                                    selectedParticipants =
-                                        result.shares.map { it.name }
-
-                                    splitBillResults =
-                                        result.shares.associate {
-                                            it.name to it.amount
-                                        }
-
-                                    selectedPayer =
-                                        result.shares.firstOrNull()?.name
-                                            ?: profileName
-
-                                    paidMembers = setOf(selectedPayer)
-
-                                    isOpeningExistingBill = false
-
-                                    currentScreen = "splitbill_detail"
-                                }
+                                splitBillViewModel = splitBillViewModel,
+                                dompetKuViewModel = dompetKuViewModel
                             )
                         }
 
@@ -1218,6 +875,15 @@ fun AppNavigation() {
                                 scheduleItems = scheduleItems,
 
                                 onTodoCheckedChange = { todoId, isChecked ->
+
+                                    val targetTodo = todoItems.find { it.id == todoId }
+                                    val title = targetTodo?.title ?: "Tugas"
+                                    ActivityNotificationManager.addNotification(
+                                        title = if (isChecked) "Tugas Selesai" else "Status Tugas Diubah",
+                                        message = "${if (isChecked) "Menyelesaikan" else "Membatalkan penyelesaian"} tugas '$title'",
+                                        category = NotificationCategory.TODO,
+                                        actionType = ActionType.UPDATE
+                                    )
 
                                     todoItems = todoItems.map { todo ->
 
@@ -1236,6 +902,26 @@ fun AppNavigation() {
                             )
                         }
 
+                        // REMINDER
+
+                        // REMINDER
+
+                        "reminder" -> {
+
+                            ReminderNavGraph(
+                                onExit = {
+                                    currentScreen = "home"
+                                    currentTab = "home"
+                                },
+
+                                showAddButton = false,
+
+                                addReminderRequest = addReminderRequest,
+
+                                viewModel = reminderViewModel
+                            )
+                        }
+
                         // PROFILE
 
                         "profile" -> {
@@ -1250,10 +936,89 @@ fun AppNavigation() {
                                 onEditProfile = {
                                     currentScreen = "edit_profile"
                                 },
+                                onActivityNotificationsClick = {
+                                    previousScreen = currentScreen
+                                    currentScreen = "activity_notifications"
+                                },
+                                onNotificationsClick = {
+                                    previousScreen = currentScreen
+                                    currentScreen = "notifications"
+                                },
+                                onPrivacySecurityClick = {
+                                    currentScreen = "privacy_security"
+                                },
+                                onAppSettingsClick = {
+                                    currentScreen = "app_settings"
+                                },
+                                onHelpClick = {
+                                    currentScreen = "help"
+                                },
                                 onLogout = {
                                     authViewModel.logout()
-                                    currentScreen = "welcome"
-                                    currentTab = "home"
+                                }
+                            )
+                        }
+
+                        // ACTIVITY NOTIFICATIONS
+
+                        "activity_notifications" -> {
+                            ActivityNotificationScreen(
+                                onBack = {
+                                    currentScreen = if (previousScreen == "home") "home" else "profile"
+                                }
+                            )
+                        }
+
+                        // NOTIFICATIONS SETTINGS
+
+                        "notifications" -> {
+                            NotificationSettingsScreen(
+                                onBack = {
+                                    currentScreen = "profile"
+                                }
+                            )
+                        }
+
+                        // PRIVACY & SECURITY
+
+                        "privacy_security" -> {
+                            PrivacySecurityScreen(
+                                hideBalance = hideBalance,
+                                onHideBalanceChanged = { enabled ->
+                                    hideBalance = enabled
+                                },
+                                onChangePassword = { newPassword ->
+                                    authViewModel.updatePassword(newPassword)
+                                },
+                                onDeleteAccount = {
+                                    authViewModel.logout()
+                                },
+                                onBack = {
+                                    currentScreen = "profile"
+                                }
+                            )
+                        }
+
+                        // APP SETTINGS
+
+                        "app_settings" -> {
+                            AppSettingsScreen(
+                                currentCurrency = currentCurrency,
+                                onCurrencyChanged = { currency ->
+                                    currentCurrency = currency
+                                },
+                                onBack = {
+                                    currentScreen = "profile"
+                                }
+                            )
+                        }
+
+                        // HELP / BANTUAN
+
+                        "help" -> {
+                            HelpScreen(
+                                onBack = {
+                                    currentScreen = "profile"
                                 }
                             )
                         }
@@ -1272,10 +1037,20 @@ fun AppNavigation() {
                                 },
 
                                 onSave = { name, email, phone ->
-
-                                    profileName = name
+                                    authViewModel.updateProfile(name) { success, _ ->
+                                        if (success) {
+                                            profileName = name
+                                        }
+                                    }
                                     profileEmail = email
                                     profilePhone = phone
+
+                                    ActivityNotificationManager.addNotification(
+                                        title = "Profil Diperbarui",
+                                        message = "Mengubah profil pengguna menjadi '$name'",
+                                        category = NotificationCategory.PROFILE,
+                                        actionType = ActionType.EDIT
+                                    )
 
                                     currentScreen = "profile"
                                 },
@@ -1312,6 +1087,11 @@ fun AppNavigation() {
 
                                 onAddNewJournal = {
                                     currentScreen = "journal_form"
+                                },
+
+                                onBackClick = {
+                                    currentScreen = "home"
+                                    currentTab = "home"
                                 }
                             )
                         }
@@ -1319,17 +1099,15 @@ fun AppNavigation() {
                         // TAMBAH JURNAL
 
                         "journal_form" -> {
-
+                            val context = androidx.compose.ui.platform.LocalContext.current
                             AddJournalScreen(
                                 onBack = {
                                     currentScreen = "journal"
                                 },
 
                                 onSave = { newEntry ->
-
-                                    journalViewModel.addJournal(newEntry)
-
-                                    currentScreen = "journal"
+                                    val (bytes, fileName, mimeType) = readBytesAndNameFromUri(context, newEntry.photoUri)
+                                    journalViewModel.addJournal(newEntry, bytes, fileName, mimeType)
                                 }
                             )
                         }
@@ -1360,10 +1138,6 @@ fun AppNavigation() {
                                 onDelete = { journalId ->
 
                                     journalViewModel.deleteJournal(journalId)
-
-                                    selectedJournalId = null
-
-                                    currentScreen = "journal"
                                 }
                             )
                         }
@@ -1371,7 +1145,7 @@ fun AppNavigation() {
                         // EDIT JURNAL
 
                         "journal_edit" -> {
-
+                            val context = androidx.compose.ui.platform.LocalContext.current
                             val currentEntry =
                                 journalUiState.entries.find {
                                     it.id == selectedJournalId
@@ -1385,14 +1159,26 @@ fun AppNavigation() {
                                 },
 
                                 onSave = { updatedEntry ->
+                                    val oldPhotoUri = currentEntry?.photoUri
+                                    val newPhotoUri = updatedEntry.photoUri
+                                    val removeImage = oldPhotoUri != null && newPhotoUri == null
+                                    val isNewImage = newPhotoUri != null && newPhotoUri != oldPhotoUri && newPhotoUri.startsWith("content://")
 
-                                    journalViewModel.updateJournal(updatedEntry)
+                                    val (bytes, fileName, mimeType) = if (isNewImage) {
+                                        readBytesAndNameFromUri(context, newPhotoUri)
+                                    } else {
+                                        Triple(null, null, null)
+                                    }
+
+                                    journalViewModel.updateJournal(
+                                        updatedEntry = updatedEntry,
+                                        newImageBytes = bytes,
+                                        newImageFileName = fileName,
+                                        newImageMimeType = mimeType,
+                                        removeExistingImage = removeImage
+                                    )
 
                                     journalViewModel.selectMoodFilter(null)
-
-                                    selectedJournalId = null
-
-                                    currentScreen = "journal"
                                 }
                             )
                         }
@@ -1428,8 +1214,7 @@ fun AppNavigation() {
 
                                     currentTab = when (currentScreen) {
 
-                                        "todo",
-                                        "habit" -> "activity"
+                                        "todo" -> "activity"
 
                                         "dompetku" -> "finance"
 
@@ -1480,5 +1265,25 @@ private fun FeaturePlaceholder(
 
             Text("Kembali")
         }
+    }
+}
+
+private fun readBytesAndNameFromUri(context: android.content.Context, uriString: String?): Triple<ByteArray?, String?, String?> {
+    if (uriString.isNullOrBlank() || !uriString.startsWith("content://")) return Triple(null, null, null)
+    return try {
+        val uri = Uri.parse(uriString)
+        val mimeType = context.contentResolver.getType(uri)
+        val inputStream = context.contentResolver.openInputStream(uri)
+        val bytes = inputStream?.readBytes()
+        var fileName = "journal_image_${System.currentTimeMillis()}.jpg"
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && nameIndex != -1) {
+                fileName = cursor.getString(nameIndex) ?: fileName
+            }
+        }
+        Triple(bytes, fileName, mimeType)
+    } catch (_: Exception) {
+        Triple(null, null, null)
     }
 }

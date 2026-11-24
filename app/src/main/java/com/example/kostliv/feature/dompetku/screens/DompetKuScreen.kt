@@ -284,19 +284,48 @@ fun DompetKuScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Terpakai ${formatRupiah(uiState.totalBudgetUsed)} dari ${formatRupiah(uiState.totalBudgetLimit)} · Tersisa ${formatRupiah(uiState.totalBudgetRemaining)}",
+                            text = if (uiState.totalBudgetLimit > 0L) {
+                                "Terpakai ${formatRupiah(uiState.totalBudgetUsed)} dari ${formatRupiah(uiState.totalBudgetLimit)} · Tersisa ${formatRupiah(uiState.totalBudgetRemaining)}"
+                            } else {
+                                "Anggaran belum diatur · Sisa saldo ${formatRupiah(uiState.totalBudgetRemaining)}"
+                            },
                             fontSize = 12.sp,
                             color = DompetKuColors.TextSecondary
                         )
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        Text(
-                            text = "Atur anggaran >",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DompetKuColors.ActiveChipPink
-                        )
+                        Surface(
+                            onClick = onOpenMonthlyBudget,
+                            shape = RoundedCornerShape(12.dp),
+                            color = DompetKuColors.SoftPinkCard,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (uiState.totalBudgetLimit > 0L) {
+                                        "Atur anggaran"
+                                    } else {
+                                        "Atur anggaran sekarang"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DompetKuColors.ActiveChipPink
+                                )
+                                Text(
+                                    text = ">",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DompetKuColors.ActiveChipPink
+                                )
+                            }
+                        }
                     }
                 }
             } else {

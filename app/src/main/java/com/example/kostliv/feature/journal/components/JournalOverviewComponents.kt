@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -52,6 +54,7 @@ fun JournalOverviewHeader(
     weeklySummary: List<DailyMoodSummary>,
     selectedDay: DailyMoodSummary?,
     onDayClick: (DailyMoodSummary) -> Unit,
+    onBackClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -72,22 +75,20 @@ fun JournalOverviewHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = Color.White
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(role = Role.Button, onClick = onBackClick),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
-                        contentDescription = "Jurnal",
-                        tint = JournalColors.RosePink,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.ChevronLeft,
+                    contentDescription = "Kembali",
+                    tint = JournalColors.RosePink,
+                    modifier = Modifier.size(26.dp)
+                )
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -190,8 +191,8 @@ fun JournalGridCard(
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Tampilkan foto hanya jika photoUri tersedia
-            if (!entry.photoUri.isNullOrBlank()) {
+            // Tampilkan foto hanya jika photoUri tersedia, tidak kosong, dan bukan "null"
+            if (!entry.photoUri.isNullOrBlank() && entry.photoUri != "null") {
                 AsyncImage(
                     model = entry.photoUri,
                     contentDescription = entry.displayTitle,

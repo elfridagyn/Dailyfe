@@ -27,11 +27,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
+import com.example.kostliv.feature.dompetku.components.RealCalendarDatePickerDialog
+import java.util.Calendar
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -74,7 +80,8 @@ data class ManualSplitResult(
     val date: String,
     val totalAmount: Long,
     val shares: List<ManualSplitShare>,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val payer: String? = null
 )
 
 // ==================== COLORS ====================
@@ -126,7 +133,7 @@ private class ManualSplitState(
     private var nextId = 0L
 
     var title by mutableStateOf(
-        initialResult?.title ?: "Makan Siang"
+        initialResult?.title ?: ""
     )
 
     var totalDigits by mutableStateOf(
@@ -147,6 +154,12 @@ private class ManualSplitState(
     val members = mutableStateListOf<Member>()
     val customDigits = mutableStateMapOf<Long, String>()
 
+    var payer by mutableStateOf(
+        initialResult?.payer
+            ?: initialMembers.firstOrNull { it.isNotBlank() }
+            ?: ""
+    )
+
     init {
         val savedShares = initialResult?.shares
 
@@ -163,6 +176,10 @@ private class ManualSplitState(
                 .forEach {
                     members.add(Member(nextId++, it))
                 }
+        }
+
+        if (payer.isBlank() && members.isNotEmpty()) {
+            payer = members.first().name
         }
     }
 
@@ -191,7 +208,8 @@ private class ManualSplitState(
             title.isNotBlank() &&
                     totalAmount > 0L &&
                     members.isNotEmpty() &&
-                    remaining == 0L
+                    remaining == 0L &&
+                    payer.isNotBlank()
 
     fun selectMode(newMode: SplitMode) {
         if (newMode == mode) return
@@ -223,6 +241,10 @@ private class ManualSplitState(
         val newMember = Member(nextId++, clean)
         members.add(newMember)
 
+        if (payer.isBlank()) {
+            payer = clean
+        }
+
         if (mode == SplitMode.Custom) {
             val equal = equalShares(totalAmount, members.size)
 
@@ -236,8 +258,13 @@ private class ManualSplitState(
     }
 
     fun removeMember(id: Long) {
+        val removedMember = members.find { it.id == id }
         members.removeAll { it.id == id }
         customDigits.remove(id)
+
+        if (removedMember != null && removedMember.name.equals(payer, ignoreCase = true)) {
+            payer = members.firstOrNull()?.name ?: ""
+        }
 
         if (mode == SplitMode.Custom) {
             val equal = equalShares(totalAmount, members.size)
@@ -283,7 +310,35 @@ fun CalculateManualScreen(
         )
     }
 
-    val displayedDate = initialResult?.date ?: date
+    var selectedDate by remember {
+        mutableStateOf(initialResult?.date ?: date)
+    }
+
+    var showDatePickerDialog by remember { mutableStateOf(false) }
+
+    if (showDatePickerDialog) {
+        val cal = Calendar.getInstance().apply {
+            try {
+                val parsed = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("id-ID")).parse(selectedDate)
+                if (parsed != null) time = parsed
+            } catch (_: Exception) {}
+        }
+
+        RealCalendarDatePickerDialog(
+            initialDay = cal.get(Calendar.DAY_OF_MONTH),
+            initialMonth = cal.get(Calendar.MONTH) + 1,
+            initialYear = cal.get(Calendar.YEAR),
+            titleText = null,
+            onDismiss = { showDatePickerDialog = false },
+            onConfirm = { day, month, year ->
+                val newCal = Calendar.getInstance().apply {
+                    set(year, month - 1, day)
+                }
+                selectedDate = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("id-ID")).format(newCal.time)
+                showDatePickerDialog = false
+            }
+        )
+    }
 
     var showAddDialog by remember {
         mutableStateOf(false)
@@ -365,7 +420,8 @@ fun CalculateManualScreen(
                     onTitleChange = {
                         state.title = it.take(40)
                     },
-                    date = displayedDate,
+                    date = selectedDate,
+                    onDateClick = { showDatePickerDialog = true },
                     amountDigits = state.totalDigits,
                     onAmountChange = {
                         state.totalDigits = it
@@ -399,6 +455,16 @@ fun CalculateManualScreen(
                             contactPickerLauncher.launch(null)
                         },
                         onRemove = state::removeMember
+                    )
+                }
+
+                item {
+                    PayerSection(
+                        payer = state.payer,
+                        members = state.members,
+                        onPayerChange = { newPayer ->
+                            state.payer = newPayer
+                        }
                     )
                 }
 
@@ -461,7 +527,7 @@ fun CalculateManualScreen(
                     onConfirm(
                         ManualSplitResult(
                             title = state.title.trim(),
-                            date = displayedDate,
+                            date = selectedDate,
                             totalAmount = state.totalAmount,
                             shares = state.members.mapIndexed { index, member ->
                                 ManualSplitShare(
@@ -469,7 +535,8 @@ fun CalculateManualScreen(
                                     amount = state.shares[index]
                                 )
                             },
-                            isCustom = state.mode == SplitMode.Custom
+                            isCustom = state.mode == SplitMode.Custom,
+                            payer = state.payer.ifBlank { state.members.firstOrNull()?.name }
                         )
                     )
                 }
@@ -560,6 +627,7 @@ private fun BillFormCard(
     title: String,
     onTitleChange: (String) -> Unit,
     date: String,
+    onDateClick: () -> Unit,
     amountDigits: String,
     onAmountChange: (String) -> Unit
 ) {
@@ -582,7 +650,7 @@ private fun BillFormCard(
                 PlainTextField(
                     value = title,
                     onValueChange = onTitleChange,
-                    placeholder = "Contoh: Makan Siang",
+                    placeholder = "Nama Tagihan",
                     textStyle = TextStyle(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -596,12 +664,29 @@ private fun BillFormCard(
             }
 
             FormField(label = "TANGGAL") {
-                Text(
-                    text = date,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkPlum
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFFFF0F5))
+                        .clickable(onClick = onDateClick)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = date,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DarkPlum
+                    )
+                    Icon(
+                        imageVector = Icons.Default.DateRange,
+                        contentDescription = "Pilih Tanggal",
+                        tint = RosePink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             FormField(label = "Jumlah tagihan") {
@@ -640,6 +725,169 @@ private fun FormField(
         )
 
         content()
+    }
+}
+
+// ==================== PENANGGUNG JAWAB BAYAR ====================
+
+@Composable
+private fun PayerSection(
+    payer: String,
+    members: List<Member>,
+    onPayerChange: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SectionTitle(text = "Penanggung Jawab Bayar")
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(2.dp)
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = members.isNotEmpty()) {
+                            expanded = true
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val selectedIndex = members.indexOfFirst { it.name.equals(payer, ignoreCase = true) }
+                        val avatarStyle = if (selectedIndex >= 0) {
+                            ManualAvatarStyles[selectedIndex % ManualAvatarStyles.size]
+                        } else {
+                            ManualAvatarStyle(Color(0xFFFBE0E8), Color(0xFFA04768))
+                        }
+                        val initial = payer.firstOrNull()?.uppercase() ?: "?"
+
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(if (payer.isNotBlank()) avatarStyle.background else Color(0xFFFFF0F5)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (payer.isNotBlank()) {
+                                Text(
+                                    text = initial,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = avatarStyle.text
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = MutedGray,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        Column {
+                            Text(
+                                text = "Bayar ke siapa?",
+                                fontSize = 11.sp,
+                                color = MutedGray
+                            )
+                            Text(
+                                text = if (payer.isNotBlank()) payer else "Pilih anggota",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DarkPlum
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFFF0F5)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Pilih penanggung jawab",
+                            tint = RosePink
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = expanded && members.isNotEmpty(),
+                    onDismissRequest = { expanded = false },
+                    modifier = Modifier.background(Color.White)
+                ) {
+                    Text(
+                        text = "Pilih penerima pembayaran",
+                        fontSize = 11.sp,
+                        color = MutedGray,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+
+                    members.forEachIndexed { index, member ->
+                        val style = ManualAvatarStyles[index % ManualAvatarStyles.size]
+                        val isSelected = member.name.equals(payer, ignoreCase = true)
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(style.background),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = member.name.firstOrNull()?.uppercase() ?: "?",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = style.text
+                                        )
+                                    }
+
+                                    Text(
+                                        text = member.name,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = DarkPlum
+                                    )
+                                }
+                            },
+                            trailingIcon = {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Dipilih",
+                                        tint = ActivePink
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onPayerChange(member.name)
+                                expanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

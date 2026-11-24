@@ -1,20 +1,35 @@
 package com.example.kostliv.feature.dompetku.viewmodel
 
 import android.net.Uri
-import java.text.SimpleDateFormat
-import java.util.Locale
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
+import com.example.kostliv.data.remote.SupabaseClient
+import com.example.kostliv.feature.dompetku.model.BudgetEntity
 import com.example.kostliv.feature.dompetku.model.CategoryBudgetProgress
 import com.example.kostliv.feature.dompetku.model.MonthlyBudget
 import com.example.kostliv.feature.dompetku.model.Transaction
 import com.example.kostliv.feature.dompetku.model.TransactionCategory
+import com.example.kostliv.feature.dompetku.model.TransactionEntity
 import com.example.kostliv.feature.dompetku.model.TransactionFilter
 import com.example.kostliv.feature.dompetku.model.TransactionType
 import com.example.kostliv.feature.dompetku.model.monthNameFull
+import com.example.kostliv.feature.dompetku.model.toDomain
+import com.example.kostliv.feature.dompetku.model.toEntity
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.UUID
 import kotlin.math.roundToInt
 
 sealed class DompetKuScreenRoute {
@@ -33,8 +48,8 @@ sealed class DompetKuScreenRoute {
 
 data class DompetKuUiState(
     val currentRoute: DompetKuScreenRoute = DompetKuScreenRoute.Dashboard,
-    val selectedMonth: Int = 11,
-    val selectedYear: Int = 2026,
+    val selectedMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
+    val selectedYear: Int = Calendar.getInstance().get(Calendar.YEAR),
     val selectedFilter: TransactionFilter = TransactionFilter.ALL,
     val allTransactions: List<Transaction> = emptyList(),
     val allBudgets: List<MonthlyBudget> = emptyList(),
@@ -50,7 +65,9 @@ data class DompetKuUiState(
     val budgetUsedPercent: Int = 0,
     val budgetProgressFraction: Float = 0f,
     val categoryBudgetProgressList: List<CategoryBudgetProgress> = emptyList(),
-    val filteredCategoryExpenseTotal: Long = 0L
+    val filteredCategoryExpenseTotal: Long = 0L,
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 ) {
     val activeMonthYearLabel: String
         get() = "${monthNameFull(selectedMonth)} $selectedYear"
@@ -59,239 +76,136 @@ data class DompetKuUiState(
         get() = currentRoute is DompetKuScreenRoute.Dashboard
 }
 
-class DompetKuViewModel : ViewModel() {
+class DompetKuViewModel @JvmOverloads constructor(
+    private val enableRemoteSync: Boolean = true
+) : ViewModel() {
+
+    private val supabase by lazy { SupabaseClient.client }
 
     private val _uiState = MutableStateFlow(DompetKuUiState())
     val uiState: StateFlow<DompetKuUiState> = _uiState.asStateFlow()
 
     private val navigationBackStack = ArrayDeque<DompetKuScreenRoute>()
 
+    // Menyimpan URI struk lokal selama sesi berjalan agar gambar struk tidak hilang saat refresh dari Supabase
+    private val localReceiptCache = mutableMapOf<String, Pair<Uri?, String?>>()
+    private var lastLoadedUserId: String? = null
+
     init {
-        loadInitialDummyData()
+        if (enableRemoteSync) {
+            observeAuthAndLoadData()
+        }
     }
 
-    private fun loadInitialDummyData() {
-        val dummyTransactions = listOf(
-            // November 2026 (matches the 8 reference screenshots)
-            Transaction(
-                id = "tx_nov_1",
-                type = TransactionType.EXPENSE,
-                title = "Makan siang warteg",
-                amount = 18_000L,
-                category = TransactionCategory.MAKANAN,
-                day = 1,
-                month = 11,
-                year = 2026,
-                notes = "Nasi ayam di kantin",
-                receiptFileName = "kantn_02nov.jpg",
-                hasSampleReceipt = true
-            ),
-            Transaction(
-                id = "tx_nov_2",
-                type = TransactionType.INCOME,
-                title = "Kiriman orang tua",
-                amount = 1_500_000L,
-                category = TransactionCategory.UANG_BULANAN,
-                day = 1,
-                month = 11,
-                year = 2026,
-                notes = "Dari orang tua"
-            ),
-            Transaction(
-                id = "tx_nov_3",
-                type = TransactionType.EXPENSE,
-                title = "Laundry kiloan",
-                amount = 22_000L,
-                category = TransactionCategory.LAUNDRY,
-                day = 2,
-                month = 11,
-                year = 2026,
-                notes = "Cuci setrika pakaian 4 kg",
-                receiptFileName = "laundry_02nov.jpg",
-                hasSampleReceipt = true
-            ),
-            Transaction(
-                id = "tx_nov_4",
-                type = TransactionType.EXPENSE,
-                title = "Transportasi",
-                amount = 12_000L,
-                category = TransactionCategory.TRANSPORTASI,
-                day = 3,
-                month = 11,
-                year = 2026,
-                notes = "Ojek online ke kampus"
-            ),
-            Transaction(
-                id = "tx_nov_5",
-                type = TransactionType.EXPENSE,
-                title = "Belanja sayur",
-                amount = 32_000L,
-                category = TransactionCategory.MAKANAN,
-                day = 1,
-                month = 11,
-                year = 2026,
-                notes = "Belanja sayur dan lauk masak",
-                hasSampleReceipt = true
-            ),
-            Transaction(
-                id = "tx_nov_6",
-                type = TransactionType.EXPENSE,
-                title = "Makan & camilan",
-                amount = 70_000L,
-                category = TransactionCategory.MAKANAN,
-                day = 1,
-                month = 11,
-                year = 2026,
-                notes = "Makan malam dan camilan belajar"
-            ),
-            Transaction(
-                id = "tx_nov_7",
-                type = TransactionType.EXPENSE,
-                title = "Kebutuhan kamar kos",
-                amount = 78_000L,
-                category = TransactionCategory.KEBUTUHAN_KOS,
-                day = 2,
-                month = 11,
-                year = 2026,
-                notes = "Sabun, deterjen, dan listrik token"
-            ),
-            Transaction(
-                id = "tx_nov_8",
-                type = TransactionType.EXPENSE,
-                title = "Ojek pulang kuliah",
-                amount = 18_000L,
-                category = TransactionCategory.TRANSPORTASI,
-                day = 3,
-                month = 11,
-                year = 2026,
-                notes = "Transportasi pulang sore"
-            ),
+    private fun observeAuthAndLoadData() {
+        viewModelScope.launch {
+            try {
+                supabase.auth.sessionStatus.collect { status ->
+                    when (status) {
+                        is SessionStatus.Authenticated -> {
+                            val currentUserId = supabase.auth.currentUserOrNull()?.id
+                            if (currentUserId != null && currentUserId != lastLoadedUserId) {
+                                lastLoadedUserId = currentUserId
+                                fetchDompetKuData()
+                            } else if (currentUserId != null) {
+                                fetchDompetKuData()
+                            }
+                        }
+                        is SessionStatus.NotAuthenticated -> {
+                            lastLoadedUserId = null
+                            clearData()
+                        }
+                        else -> Unit
+                    }
+                }
+            } catch (_: Exception) {
+                fetchDompetKuData()
+            }
+        }
+    }
 
-            // Oktober 2026 (for testing month selector)
-            Transaction(
-                id = "tx_oct_1",
-                type = TransactionType.INCOME,
-                title = "Kiriman orang tua",
-                amount = 1_400_000L,
-                category = TransactionCategory.UANG_BULANAN,
-                day = 1,
-                month = 10,
-                year = 2026,
-                notes = "Uang saku Oktober"
-            ),
-            Transaction(
-                id = "tx_oct_2",
-                type = TransactionType.EXPENSE,
-                title = "Makan siang prasmanan",
-                amount = 145_000L,
-                category = TransactionCategory.MAKANAN,
-                day = 5,
-                month = 10,
-                year = 2026,
-                notes = "Makan minggu pertama",
-                hasSampleReceipt = true
-            ),
-            Transaction(
-                id = "tx_oct_3",
-                type = TransactionType.EXPENSE,
-                title = "Bensin & ojek",
-                amount = 65_000L,
-                category = TransactionCategory.TRANSPORTASI,
-                day = 10,
-                month = 10,
-                year = 2026,
-                notes = "Transportasi kuliah"
-            ),
-            Transaction(
-                id = "tx_oct_4",
-                type = TransactionType.EXPENSE,
-                title = "Nonton bioskop",
-                amount = 50_000L,
-                category = TransactionCategory.HIBURAN,
-                day = 18,
-                month = 10,
-                year = 2026,
-                notes = "Refreshing akhir pekan"
-            )
-        )
+    // ------------------- SUPABASE READ & CLEAR -------------------
 
-        val dummyBudgets = listOf(
-            // November 2026 Budgets (Total = Rp1.200.000)
-            MonthlyBudget(
-                id = "b_nov_makanan",
-                category = TransactionCategory.MAKANAN,
-                budgetTitle = "Makanan",
-                month = 11,
-                year = 2026,
-                limit = 600_000L
-            ),
-            MonthlyBudget(
-                id = "b_nov_transport",
-                category = TransactionCategory.TRANSPORTASI,
-                budgetTitle = "Transportasi",
-                month = 11,
-                year = 2026,
-                limit = 150_000L
-            ),
-            MonthlyBudget(
-                id = "b_nov_kos",
-                category = TransactionCategory.KEBUTUHAN_KOS,
-                budgetTitle = "Kebutuhan kos",
-                month = 11,
-                year = 2026,
-                limit = 300_000L
-            ),
-            MonthlyBudget(
-                id = "b_nov_hiburan",
-                category = TransactionCategory.HIBURAN,
-                budgetTitle = "Hiburan",
-                month = 11,
-                year = 2026,
-                limit = 150_000L
-            ),
+    fun fetchDompetKuData() {
+        if (!enableRemoteSync) return
 
-            // Oktober 2026 Budgets
-            MonthlyBudget(
-                id = "b_oct_makanan",
-                category = TransactionCategory.MAKANAN,
-                budgetTitle = "Makanan",
-                month = 10,
-                year = 2026,
-                limit = 550_000L
-            ),
-            MonthlyBudget(
-                id = "b_oct_transport",
-                category = TransactionCategory.TRANSPORTASI,
-                budgetTitle = "Transportasi",
-                month = 10,
-                year = 2026,
-                limit = 150_000L
-            ),
-            MonthlyBudget(
-                id = "b_oct_kos",
-                category = TransactionCategory.KEBUTUHAN_KOS,
-                budgetTitle = "Kebutuhan kos",
-                month = 10,
-                year = 2026,
-                limit = 250_000L
-            ),
-            MonthlyBudget(
-                id = "b_oct_hiburan",
-                category = TransactionCategory.HIBURAN,
-                budgetTitle = "Hiburan",
-                month = 10,
-                year = 2026,
-                limit = 150_000L
-            )
-        )
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val userId = supabase.auth.currentUserOrNull()?.id
+                if (userId == null) {
+                    clearData()
+                    return@launch
+                }
+                lastLoadedUserId = userId
 
-        recalculateState(
-            transactions = dummyTransactions,
-            budgets = dummyBudgets,
-            month = 11,
-            year = 2026,
-            filter = TransactionFilter.ALL,
-            route = DompetKuScreenRoute.Dashboard
+                val txEntities = try {
+                    supabase.from("transactions").select {
+                        filter {
+                            eq("user_id", userId)
+                        }
+                    }.decodeList<TransactionEntity>()
+                } catch (e: Exception) {
+                    _uiState.update { it.copy(errorMessage = "Gagal memuat transaksi: ${e.message}") }
+                    emptyList()
+                }
+
+                val budgetEntities = try {
+                    supabase.from("budgets").select {
+                        filter {
+                            eq("user_id", userId)
+                        }
+                    }.decodeList<BudgetEntity>()
+                } catch (e: Exception) {
+                    _uiState.update { it.copy(errorMessage = "Gagal memuat anggaran: ${e.message}") }
+                    emptyList()
+                }
+
+                val state = _uiState.value
+                val mappedTransactions = txEntities.map { entity ->
+                    val cachedReceipt = localReceiptCache[entity.id]
+                    entity.toDomain(
+                        receiptUri = cachedReceipt?.first,
+                        receiptFileName = cachedReceipt?.second
+                    )
+                }.sortedWith(
+                    compareByDescending<Transaction> { it.year }
+                        .thenByDescending { it.month }
+                        .thenByDescending { it.day }
+                )
+
+                // Deduplikasi budget berdasarkan bulan, tahun, dan kategori
+                val mappedBudgets = budgetEntities
+                    .map { it.toDomain(fallbackMonth = state.selectedMonth, fallbackYear = state.selectedYear) }
+                    .distinctBy { "${it.year}-${it.month}-${it.budgetTitle.lowercase(Locale.ROOT)}" }
+
+                recalculateState(
+                    transactions = mappedTransactions,
+                    budgets = mappedBudgets,
+                    month = state.selectedMonth,
+                    year = state.selectedYear,
+                    filter = state.selectedFilter,
+                    route = state.currentRoute,
+                    isLoading = false
+                )
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Gagal memuat data DompetKu: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearData() {
+        localReceiptCache.clear()
+        navigationBackStack.clear()
+        val now = Calendar.getInstance()
+        _uiState.value = DompetKuUiState(
+            selectedMonth = now.get(Calendar.MONTH) + 1,
+            selectedYear = now.get(Calendar.YEAR)
         )
     }
 
@@ -305,26 +219,9 @@ class DompetKuViewModel : ViewModel() {
         }
     }
 
-    fun navigateBack(): Boolean {
-        return if (navigationBackStack.isNotEmpty()) {
-            val previous = navigationBackStack.removeLast()
-            _uiState.update { it.copy(currentRoute = previous) }
-            true
-        } else if (_uiState.value.currentRoute !is DompetKuScreenRoute.Dashboard) {
-            _uiState.update { it.copy(currentRoute = DompetKuScreenRoute.Dashboard) }
-            true
-        } else {
-            false
-        }
-    }
-
     fun openDashboard() {
         navigationBackStack.clear()
         _uiState.update { it.copy(currentRoute = DompetKuScreenRoute.Dashboard) }
-    }
-
-    fun openTransactionDetail(transactionId: String) {
-        navigateTo(DompetKuScreenRoute.Detail(transactionId))
     }
 
     fun openAddExpenseForm() {
@@ -337,33 +234,10 @@ class DompetKuViewModel : ViewModel() {
         )
     }
 
-    fun openAddIncomeForm() {
-        navigateTo(
-            DompetKuScreenRoute.Form(
-                isEdit = false,
-                editTransactionId = null,
-                initialType = TransactionType.INCOME
-            )
-        )
-    }
-
-    fun openEditTransactionForm(transactionId: String) {
-        val tx = getTransactionById(transactionId) ?: return
-        navigateTo(
-            DompetKuScreenRoute.Form(
-                isEdit = true,
-                editTransactionId = tx.id,
-                initialType = tx.type
-            )
-        )
-    }
-
-    fun openMonthlyBudget() {
-        navigateTo(DompetKuScreenRoute.MonthlyBudgetRoute)
-    }
-
-    fun openCategoryBudget(category: TransactionCategory = TransactionCategory.MAKANAN) {
-        navigateTo(DompetKuScreenRoute.CategoryBudgetRoute(category))
+    fun syncCurrentRoute(route: DompetKuScreenRoute) {
+        if (_uiState.value.currentRoute != route) {
+            _uiState.update { it.copy(currentRoute = route) }
+        }
     }
 
     // ------------------- QUERIES -------------------
@@ -383,7 +257,7 @@ class DompetKuViewModel : ViewModel() {
                 it.month == month &&
                     it.year == year &&
                     it.type == TransactionType.EXPENSE &&
-                    (it.category == category || it.category.budgetGroupName == targetGroup)
+                    (it.category == category || it.category.budgetGroupName.equals(targetGroup, ignoreCase = true))
             }
             .sumOf { it.amount }
     }
@@ -402,7 +276,7 @@ class DompetKuViewModel : ViewModel() {
         return existing?.limit ?: 0L
     }
 
-    // ------------------- MUTATIONS -------------------
+    // ------------------- MUTATIONS (CRUD) -------------------
 
     fun selectFilter(filter: TransactionFilter) {
         val state = _uiState.value
@@ -418,21 +292,9 @@ class DompetKuViewModel : ViewModel() {
 
     fun selectMonthYear(month: Int, year: Int) {
         val state = _uiState.value
-        // Ensure default budgets exist for the selected month if none exist yet
-        val hasBudgetsForMonth = state.allBudgets.any { it.month == month && it.year == year }
-        val updatedBudgets = if (hasBudgetsForMonth) {
-            state.allBudgets
-        } else {
-            state.allBudgets + listOf(
-                MonthlyBudget("b_${month}_${year}_makanan", TransactionCategory.MAKANAN, "Makanan", month, year, 600_000L),
-                MonthlyBudget("b_${month}_${year}_transport", TransactionCategory.TRANSPORTASI, "Transportasi", month, year, 150_000L),
-                MonthlyBudget("b_${month}_${year}_kos", TransactionCategory.KEBUTUHAN_KOS, "Kebutuhan kos", month, year, 300_000L),
-                MonthlyBudget("b_${month}_${year}_hiburan", TransactionCategory.HIBURAN, "Hiburan", month, year, 150_000L)
-            )
-        }
         recalculateState(
             transactions = state.allTransactions,
-            budgets = updatedBudgets,
+            budgets = state.allBudgets,
             month = month,
             year = year,
             filter = state.selectedFilter,
@@ -440,6 +302,7 @@ class DompetKuViewModel : ViewModel() {
         )
     }
 
+    // CREATE Transaction
     fun addTransaction(
         type: TransactionType,
         title: String,
@@ -455,8 +318,13 @@ class DompetKuViewModel : ViewModel() {
         val resolvedTitle = title.ifBlank {
             notes.ifBlank { category.displayName }
         }
+        val newId = UUID.randomUUID().toString()
+        if (receiptUri != null || !receiptFileName.isNullOrBlank()) {
+            localReceiptCache[newId] = Pair(receiptUri, receiptFileName)
+        }
+
         val newTx = Transaction(
-            id = "tx_${System.currentTimeMillis()}",
+            id = newId,
             type = type,
             title = resolvedTitle,
             amount = amount,
@@ -469,19 +337,35 @@ class DompetKuViewModel : ViewModel() {
             receiptFileName = receiptFileName,
             hasSampleReceipt = receiptUri != null
         )
+
+        ActivityNotificationManager.addNotification(
+            title = if (type == TransactionType.EXPENSE) "Pengeluaran Ditambahkan" else "Pemasukan Ditambahkan",
+            message = "Menambahkan ${resolvedTitle} (${category.displayName}) Rp $amount",
+            category = NotificationCategory.FINANCE,
+            actionType = ActionType.ADD
+        )
+
         val state = _uiState.value
         val updatedList = listOf(newTx) + state.allTransactions
+        val updatedBudgets = state.allBudgets.map { it.copy(month = month, year = year) }
         navigationBackStack.clear()
         recalculateState(
             transactions = updatedList,
-            budgets = state.allBudgets,
+            budgets = updatedBudgets,
             month = month,
             year = year,
             filter = state.selectedFilter,
             route = DompetKuScreenRoute.Dashboard
         )
+
+        if (enableRemoteSync) {
+            viewModelScope.launch {
+                upsertTransactionToSupabase(newTx)
+            }
+        }
     }
 
+    // CREATE Transaction from Split Bill
     fun addSplitBillExpense(
         splitBillId: String,
         title: String,
@@ -491,9 +375,9 @@ class DompetKuViewModel : ViewModel() {
         if (amount <= 0L) return
 
         val state = _uiState.value
-        val transactionId = "splitbill_$splitBillId"
+        // Gunakan UUID deterministik agar valid untuk kolom UUID di PostgreSQL dan tidak pernah tercatat dua kali
+        val transactionId = UUID.nameUUIDFromBytes("splitbill_$splitBillId".toByteArray()).toString()
 
-        // Cegah transaksi Split Bill tercatat dua kali
         if (state.allTransactions.any { it.id == transactionId }) return
 
         val parsedDate = try {
@@ -501,11 +385,11 @@ class DompetKuViewModel : ViewModel() {
                 "dd MMMM yyyy",
                 Locale.forLanguageTag("id-ID")
             ).parse(date)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
 
-        val calendar = java.util.Calendar.getInstance().apply {
+        val calendar = Calendar.getInstance().apply {
             if (parsedDate != null) {
                 time = parsedDate
             }
@@ -517,9 +401,9 @@ class DompetKuViewModel : ViewModel() {
             title = title,
             amount = amount,
             category = TransactionCategory.LAINNYA_EXPENSE,
-            day = calendar.get(java.util.Calendar.DAY_OF_MONTH),
-            month = calendar.get(java.util.Calendar.MONTH) + 1,
-            year = calendar.get(java.util.Calendar.YEAR),
+            day = calendar.get(Calendar.DAY_OF_MONTH),
+            month = calendar.get(Calendar.MONTH) + 1,
+            year = calendar.get(Calendar.YEAR),
             notes = "Pengeluaran dari Split Bill"
         )
 
@@ -531,8 +415,15 @@ class DompetKuViewModel : ViewModel() {
             filter = state.selectedFilter,
             route = state.currentRoute
         )
+
+        if (enableRemoteSync) {
+            viewModelScope.launch {
+                upsertTransactionToSupabase(newTransaction)
+            }
+        }
     }
 
+    // UPDATE Transaction
     fun updateTransaction(
         transactionId: String,
         type: TransactionType,
@@ -547,10 +438,23 @@ class DompetKuViewModel : ViewModel() {
         receiptFileName: String?
     ) {
         val state = _uiState.value
+        var updatedTransaction: Transaction? = null
+
         val updatedList = state.allTransactions.map { existing ->
             if (existing.id == transactionId) {
                 val resolvedTitle = title.ifBlank {
                     notes.ifBlank { existing.title }
+                }
+                ActivityNotificationManager.addNotification(
+                    title = "Transaksi Diubah",
+                    message = "Mengubah transaksi '${resolvedTitle}' Rp $amount",
+                    category = NotificationCategory.FINANCE,
+                    actionType = ActionType.EDIT
+                )
+                val finalUri = receiptUri ?: existing.receiptUri
+                val finalFileName = receiptFileName ?: existing.receiptFileName
+                if (finalUri != null || !finalFileName.isNullOrBlank()) {
+                    localReceiptCache[transactionId] = Pair(finalUri, finalFileName)
                 }
                 existing.copy(
                     type = type,
@@ -561,31 +465,51 @@ class DompetKuViewModel : ViewModel() {
                     month = month,
                     year = year,
                     notes = notes.ifBlank { resolvedTitle },
-                    receiptUri = receiptUri ?: existing.receiptUri,
-                    receiptFileName = receiptFileName ?: existing.receiptFileName
-                )
+                    receiptUri = finalUri,
+                    receiptFileName = finalFileName,
+                    hasSampleReceipt = finalUri != null
+                ).also { updatedTransaction = it }
             } else {
                 existing
             }
         }
-        // Return to previous screen (Detail or Dashboard)
+
         val targetRoute = if (navigationBackStack.isNotEmpty()) {
             navigationBackStack.removeLast()
         } else {
             DompetKuScreenRoute.Detail(transactionId)
         }
+
+        val updatedBudgets = state.allBudgets.map { it.copy(month = month, year = year) }
         recalculateState(
             transactions = updatedList,
-            budgets = state.allBudgets,
+            budgets = updatedBudgets,
             month = month,
             year = year,
             filter = state.selectedFilter,
             route = targetRoute
         )
+
+        val txToSync = updatedTransaction
+        if (enableRemoteSync && txToSync != null) {
+            viewModelScope.launch {
+                upsertTransactionToSupabase(txToSync)
+            }
+        }
     }
 
+    // DELETE Transaction
     fun deleteTransaction(transactionId: String) {
         val state = _uiState.value
+        val deletedTx = state.allTransactions.firstOrNull { it.id == transactionId }
+        val txName = deletedTx?.title ?: "Transaksi"
+        ActivityNotificationManager.addNotification(
+            title = "Transaksi Dihapus",
+            message = "Menghapus ${txName}",
+            category = NotificationCategory.FINANCE,
+            actionType = ActionType.DELETE
+        )
+        localReceiptCache.remove(transactionId)
         val updatedList = state.allTransactions.filterNot { it.id == transactionId }
         navigationBackStack.clear()
         recalculateState(
@@ -596,8 +520,29 @@ class DompetKuViewModel : ViewModel() {
             filter = state.selectedFilter,
             route = DompetKuScreenRoute.Dashboard
         )
+
+        if (enableRemoteSync) {
+            viewModelScope.launch {
+                try {
+                    val userId = supabase.auth.currentUserOrNull()?.id
+                    supabase.from("transactions").delete {
+                        filter {
+                            eq("id", transactionId)
+                            if (userId != null) {
+                                eq("user_id", userId)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(errorMessage = "Gagal menghapus transaksi di Supabase: ${e.message}")
+                    }
+                }
+            }
+        }
     }
 
+    // CREATE / UPDATE Category Budget
     fun saveCategoryBudget(category: TransactionCategory, newLimit: Long) {
         val state = _uiState.value
         val month = state.selectedMonth
@@ -611,20 +556,30 @@ class DompetKuViewModel : ViewModel() {
         }
 
         val updatedBudgets = state.allBudgets.toMutableList()
+        val savedBudget: MonthlyBudget
+
         if (existingIndex >= 0) {
             val current = updatedBudgets[existingIndex]
-            updatedBudgets[existingIndex] = current.copy(limit = newLimit)
-        } else {
-            updatedBudgets.add(
-                MonthlyBudget(
-                    id = "b_${month}_${year}_${category.name.lowercase()}",
-                    category = category,
-                    budgetTitle = targetGroupTitle,
-                    month = month,
-                    year = year,
-                    limit = newLimit
-                )
+            val validId = ensureValidUuid(current.id)
+            savedBudget = current.copy(
+                id = validId,
+                category = category,
+                budgetTitle = targetGroupTitle,
+                month = month,
+                year = year,
+                limit = newLimit
             )
+            updatedBudgets[existingIndex] = savedBudget
+        } else {
+            savedBudget = MonthlyBudget(
+                id = UUID.randomUUID().toString(),
+                category = category,
+                budgetTitle = targetGroupTitle,
+                month = month,
+                year = year,
+                limit = newLimit
+            )
+            updatedBudgets.add(savedBudget)
         }
 
         val targetRoute = if (navigationBackStack.isNotEmpty()) {
@@ -632,6 +587,8 @@ class DompetKuViewModel : ViewModel() {
         } else {
             DompetKuScreenRoute.MonthlyBudgetRoute
         }
+
+        _uiState.update { it.copy(errorMessage = null) }
 
         recalculateState(
             transactions = state.allTransactions,
@@ -641,6 +598,137 @@ class DompetKuViewModel : ViewModel() {
             filter = state.selectedFilter,
             route = targetRoute
         )
+
+        if (enableRemoteSync) {
+            viewModelScope.launch {
+                try {
+                    val userId = supabase.auth.currentUserOrNull()?.id ?: return@launch
+                    val entity = savedBudget.toEntity(userId)
+                    if (existingIndex >= 0) {
+                        try {
+                            supabase.from("budgets").update({
+                                set("name", entity.name)
+                                set("amount", entity.amount)
+                                set("period_start", entity.periodStart)
+                                set("period_end", entity.periodEnd)
+                            }) {
+                                filter {
+                                    eq("id", entity.id)
+                                    eq("user_id", userId)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            supabase.from("budgets").upsert(entity)
+                        }
+                    } else {
+                        try {
+                            supabase.from("budgets").insert(entity)
+                        } catch (_: Exception) {
+                            supabase.from("budgets").upsert(entity)
+                        }
+                    }
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(errorMessage = "Gagal menyimpan anggaran ke Supabase: ${e.message}")
+                    }
+                }
+            }
+        }
+    }
+
+    // DELETE Category Budget
+    fun deleteCategoryBudget(category: TransactionCategory) {
+        val state = _uiState.value
+        val month = state.selectedMonth
+        val year = state.selectedYear
+        val targetGroupTitle = category.budgetGroupName.ifBlank { category.shortName }
+        val existing = state.allBudgets.find {
+            it.month == month &&
+                it.year == year &&
+                (it.category == category || it.budgetTitle.equals(targetGroupTitle, ignoreCase = true))
+        } ?: return
+
+        val updatedBudgets = state.allBudgets.filterNot { it.id == existing.id }
+        val targetRoute = if (navigationBackStack.isNotEmpty()) {
+            navigationBackStack.removeLast()
+        } else {
+            DompetKuScreenRoute.MonthlyBudgetRoute
+        }
+
+        recalculateState(
+            transactions = state.allTransactions,
+            budgets = updatedBudgets,
+            month = state.selectedMonth,
+            year = state.selectedYear,
+            filter = state.selectedFilter,
+            route = targetRoute
+        )
+
+        if (enableRemoteSync) {
+            viewModelScope.launch {
+                try {
+                    val userId = supabase.auth.currentUserOrNull()?.id
+                    supabase.from("budgets").delete {
+                        filter {
+                            eq("id", existing.id)
+                            if (userId != null) {
+                                eq("user_id", userId)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(errorMessage = "Gagal menghapus anggaran di Supabase: ${e.message}")
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------- SUPABASE HELPERS -------------------
+
+    private suspend fun upsertTransactionToSupabase(tx: Transaction) {
+        try {
+            val userId = supabase.auth.currentUserOrNull()?.id ?: return
+            val validTx = tx.copy(id = ensureValidUuid(tx.id))
+            val typeCandidates = listOf(
+                if (tx.type == TransactionType.EXPENSE) "expense" else "income",
+                tx.type.name,
+                tx.type.label.lowercase(Locale.ROOT)
+            )
+            var lastError: Exception? = null
+            for (candidateType in typeCandidates) {
+                try {
+                    val entity = validTx.toEntity(userId = userId, typeValue = candidateType)
+                    supabase.from("transactions").upsert(entity)
+                    lastError = null
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    val msg = e.message?.lowercase(Locale.ROOT).orEmpty()
+                    if (!msg.contains("check") && !msg.contains("23514")) {
+                        break
+                    }
+                }
+            }
+            if (lastError != null) {
+                _uiState.update {
+                    it.copy(errorMessage = "Gagal menyimpan transaksi ke Supabase: ${lastError.message}")
+                }
+            }
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(errorMessage = "Gagal menyimpan transaksi ke Supabase: ${e.message}")
+            }
+        }
+    }
+
+    private fun ensureValidUuid(rawId: String): String {
+        return try {
+            UUID.fromString(rawId).toString()
+        } catch (_: Exception) {
+            UUID.nameUUIDFromBytes(rawId.toByteArray()).toString()
+        }
     }
 
     private fun recalculateState(
@@ -649,7 +737,8 @@ class DompetKuViewModel : ViewModel() {
         month: Int,
         year: Int,
         filter: TransactionFilter,
-        route: DompetKuScreenRoute
+        route: DompetKuScreenRoute,
+        isLoading: Boolean = _uiState.value.isLoading
     ) {
         val monthTx = transactions.filter { it.month == month && it.year == year }
 
@@ -686,15 +775,18 @@ class DompetKuViewModel : ViewModel() {
         }
 
         val totalBudgetLimit = monthBudgets.sumOf { it.limit }
-        val totalBudgetUsed = totalExp
-        val totalBudgetRemaining = (totalBudgetLimit - totalBudgetUsed).coerceAtLeast(0L)
+        val totalBudgetRemaining = if (totalBudgetLimit > 0L) {
+            (totalBudgetLimit - totalExp).coerceAtLeast(0L)
+        } else {
+            balance.coerceAtLeast(0L)
+        }
         val budgetFraction = if (totalBudgetLimit > 0L) {
-            (totalBudgetUsed.toFloat() / totalBudgetLimit.toFloat()).coerceIn(0f, 1f)
+            (totalExp.toFloat() / totalBudgetLimit.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
         val budgetPercent = if (totalBudgetLimit > 0L) {
-            ((totalBudgetUsed.toDouble() / totalBudgetLimit.toDouble()) * 100.0).roundToInt()
+            ((totalExp.toDouble() / totalBudgetLimit.toDouble()) * 100.0).roundToInt()
         } else {
             0
         }
@@ -717,12 +809,13 @@ class DompetKuViewModel : ViewModel() {
                 totalExpense = totalExp,
                 balance = balance,
                 totalBudgetLimit = totalBudgetLimit,
-                totalBudgetUsed = totalBudgetUsed,
+                totalBudgetUsed = totalExp,
                 totalBudgetRemaining = totalBudgetRemaining,
                 budgetUsedPercent = budgetPercent,
                 budgetProgressFraction = budgetFraction,
                 categoryBudgetProgressList = categoryProgressList,
-                filteredCategoryExpenseTotal = filteredExpenseTotal
+                filteredCategoryExpenseTotal = filteredExpenseTotal,
+                isLoading = isLoading
             )
         }
     }

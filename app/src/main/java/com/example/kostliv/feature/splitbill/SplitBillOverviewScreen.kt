@@ -153,7 +153,7 @@ fun SplitBillOverviewScreen(
                     }
                 } else {
                     items(
-                        items = uiState.splitBills,
+                        items = uiState.splitBills.take(3),
                         key = { it.id },
                         contentType = { ContentTypeBill }
                     ) { bill ->
@@ -319,7 +319,7 @@ private fun SplitBillMethodCard(
 }
 
 @Composable
-private fun SplitBillHistoryCard(
+internal fun SplitBillHistoryCard(
     bill: SplitBill,
     onClick: (SplitBill) -> Unit // stabil: tidak perlu membuat lambda baru per item
 ) {
@@ -447,7 +447,7 @@ private fun ParticipantAvatar(
 }
 
 @Composable
-private fun EmptySplitBillHistory() {
+internal fun EmptySplitBillHistory() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
