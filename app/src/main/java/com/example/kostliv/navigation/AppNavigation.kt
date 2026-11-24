@@ -84,6 +84,7 @@ import com.example.kostliv.feature.splitbill.SplitBillNavHost
 import com.example.kostliv.feature.splitbill.viewmodel.SplitBillViewModel
 import com.example.kostliv.feature.todo.TodoScheduleScreen
 import com.example.kostliv.feature.todo.ScheduleRepository
+import com.example.kostliv.feature.todo.TaskRepository
 import com.example.kostliv.feature.todo.model.TodoItem
 import com.example.kostliv.feature.todo.model.ScheduleItem
 import com.example.kostliv.ui.screens.SupabaseConnectionTestScreen
@@ -113,6 +114,10 @@ fun AppNavigation(
         ScheduleRepository()
     }
 
+    val taskRepository = remember {
+        TaskRepository()
+    }
+
     var currentScreen by remember {
         mutableStateOf("splash")
     }
@@ -136,28 +141,7 @@ fun AppNavigation(
     // DATA TODO DAN SCHEDULE
 
     var todoItems by remember {
-        mutableStateOf(
-            listOf(
-                TodoItem(
-                    id = "todo-1",
-                    title = "Mengerjakan tugas Android",
-                    time = "09.00",
-                    category = "Kuliah"
-                ),
-                TodoItem(
-                    id = "todo-2",
-                    title = "Membaca materi UI/UX",
-                    time = "13.00",
-                    category = "Belajar"
-                ),
-                TodoItem(
-                    id = "todo-3",
-                    title = "Membeli kebutuhan kos",
-                    time = "17.00",
-                    category = "Pribadi"
-                )
-            )
-        )
+        mutableStateOf<List<TodoItem>>(emptyList())
     }
 
     var scheduleItems by remember {
@@ -249,6 +233,10 @@ fun AppNavigation(
             scheduleItems = emptyList()
             selectedScheduleId = null
 
+            // Bersihkan tugas dari state lokal saat logout.
+            todoItems = emptyList()
+            selectedTodoId = null
+
             authViewModel.consumeLogoutCompleted()
         }
     }
@@ -274,6 +262,25 @@ fun AppNavigation(
                         "Gagal mengambil jadwal",
                         error
                     )
+                }
+
+            // Ambil tugas milik pengguna yang sedang login.
+            taskRepository.getTasks()
+                .onSuccess { tasks ->
+                    todoItems = tasks
+                }
+                .onFailure { error ->
+                    android.util.Log.e(
+                        "TaskRepository",
+                        "Gagal mengambil tugas",
+                        error
+                    )
+
+                    Toast.makeText(
+                        context,
+                        "Gagal memuat tugas: ${error.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
 
             currentScreen = "home"
@@ -922,34 +929,48 @@ fun AppNavigation(
                                         it.id == todoId
                                     }
 
-                                    val title = targetTodo?.title ?: "Tugas"
+                                    if (targetTodo != null) {
+                                        val updatedTodo = targetTodo.copy(
+                                            isCompleted = isChecked,
+                                            completedAt = if (isChecked) {
+                                                SimpleDateFormat(
+                                                    "dd MMM yyyy, HH.mm",
+                                                    Locale("id", "ID")
+                                                ).format(Date())
+                                            } else {
+                                                ""
+                                            }
+                                        )
 
-                                    ActivityNotificationManager.addNotification(
-                                        title = if (isChecked) {
-                                            "Tugas Selesai"
-                                        } else {
-                                            "Status Tugas Diubah"
-                                        },
-                                        message = "${if (isChecked) "Menyelesaikan" else "Membatalkan penyelesaian"} tugas '$title'",
-                                        category = NotificationCategory.TODO,
-                                        actionType = ActionType.UPDATE
-                                    )
+                                        coroutineScope.launch {
+                                            taskRepository.updateTask(updatedTodo)
+                                                .onSuccess {
+                                                    todoItems = todoItems.map { todo ->
+                                                        if (todo.id == todoId) {
+                                                            updatedTodo
+                                                        } else {
+                                                            todo
+                                                        }
+                                                    }
 
-                                    todoItems = todoItems.map { todo ->
-                                        if (todo.id == todoId) {
-                                            todo.copy(
-                                                isCompleted = isChecked,
-                                                completedAt = if (isChecked) {
-                                                    SimpleDateFormat(
-                                                        "dd MMM yyyy, HH.mm",
-                                                        Locale("id", "ID")
-                                                    ).format(Date())
-                                                } else {
-                                                    ""
+                                                    ActivityNotificationManager.addNotification(
+                                                        title = if (isChecked) {
+                                                            "Tugas Selesai"
+                                                        } else {
+                                                            "Status Tugas Diubah"
+                                                        },
+                                                        message = "${if (isChecked) "Menyelesaikan" else "Membatalkan penyelesaian"} tugas '${targetTodo.title}'",
+                                                        category = NotificationCategory.TODO,
+                                                        actionType = ActionType.UPDATE
+                                                    )
                                                 }
-                                            )
-                                        } else {
-                                            todo
+                                                .onFailure { error ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Gagal memperbarui tugas: ${error.message}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
                                         }
                                     }
                                 },
@@ -1001,8 +1022,8 @@ fun AppNavigation(
                                     onSave = { title, description, priority, label, deadline ->
                                         val taskTime = deadline.substringAfterLast(" ").trim()
 
-                                        if (editingTask == null) {
-                                            val newTask = TodoItem(
+                                        val taskToSave = if (editingTask == null) {
+                                            TodoItem(
                                                 id = UUID.randomUUID().toString(),
                                                 title = title,
                                                 time = taskTime,
@@ -1012,43 +1033,63 @@ fun AppNavigation(
                                                 description = description,
                                                 label = label
                                             )
-
-                                            todoItems = todoItems + newTask
-
-                                            ActivityNotificationManager.addNotification(
-                                                title = "Tugas Ditambahkan",
-                                                message = "Menambahkan tugas '$title'",
-                                                category = NotificationCategory.TODO,
-                                                actionType = ActionType.UPDATE
-                                            )
                                         } else {
-                                            todoItems = todoItems.map { task ->
-                                                if (task.id == editingTask.id) {
-                                                    task.copy(
-                                                        title = title,
-                                                        time = taskTime,
-                                                        category = label,
-                                                        deadline = deadline,
-                                                        priority = priority,
-                                                        description = description,
-                                                        label = label
-                                                    )
-                                                } else {
-                                                    task
-                                                }
-                                            }
-
-                                            ActivityNotificationManager.addNotification(
-                                                title = "Tugas Diperbarui",
-                                                message = "Mengubah tugas '$title'",
-                                                category = NotificationCategory.TODO,
-                                                actionType = ActionType.UPDATE
+                                            editingTask.copy(
+                                                title = title,
+                                                time = taskTime,
+                                                category = label,
+                                                deadline = deadline,
+                                                priority = priority,
+                                                description = description,
+                                                label = label
                                             )
                                         }
 
-                                        selectedTodoId = null
-                                        currentScreen = "todo"
-                                        currentTab = "activity"
+                                        coroutineScope.launch {
+                                            val result = if (editingTask == null) {
+                                                taskRepository.addTask(taskToSave)
+                                            } else {
+                                                taskRepository.updateTask(taskToSave)
+                                            }
+
+                                            result.onSuccess {
+                                                if (editingTask == null) {
+                                                    todoItems = todoItems + taskToSave
+
+                                                    ActivityNotificationManager.addNotification(
+                                                        title = "Tugas Ditambahkan",
+                                                        message = "Menambahkan tugas '$title'",
+                                                        category = NotificationCategory.TODO,
+                                                        actionType = ActionType.UPDATE
+                                                    )
+                                                } else {
+                                                    todoItems = todoItems.map { task ->
+                                                        if (task.id == taskToSave.id) {
+                                                            taskToSave
+                                                        } else {
+                                                            task
+                                                        }
+                                                    }
+
+                                                    ActivityNotificationManager.addNotification(
+                                                        title = "Tugas Diperbarui",
+                                                        message = "Mengubah tugas '$title'",
+                                                        category = NotificationCategory.TODO,
+                                                        actionType = ActionType.UPDATE
+                                                    )
+                                                }
+
+                                                selectedTodoId = null
+                                                currentScreen = "todo"
+                                                currentTab = "activity"
+                                            }.onFailure { error ->
+                                                Toast.makeText(
+                                                    context,
+                                                    "Gagal menyimpan tugas: ${error.message}",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -1074,24 +1115,38 @@ fun AppNavigation(
                                     },
 
                                     onToggleComplete = {
-                                        todoItems = todoItems.map { task ->
-                                            if (task.id == selectedTask.id) {
-                                                val completed = !task.isCompleted
+                                        val completed = !selectedTask.isCompleted
 
-                                                task.copy(
-                                                    isCompleted = completed,
-                                                    completedAt = if (completed) {
-                                                        SimpleDateFormat(
-                                                            "dd MMM yyyy, HH.mm",
-                                                            Locale("id", "ID")
-                                                        ).format(Date())
-                                                    } else {
-                                                        ""
-                                                    }
-                                                )
+                                        val updatedTask = selectedTask.copy(
+                                            isCompleted = completed,
+                                            completedAt = if (completed) {
+                                                SimpleDateFormat(
+                                                    "dd MMM yyyy, HH.mm",
+                                                    Locale("id", "ID")
+                                                ).format(Date())
                                             } else {
-                                                task
+                                                ""
                                             }
+                                        )
+
+                                        coroutineScope.launch {
+                                            taskRepository.updateTask(updatedTask)
+                                                .onSuccess {
+                                                    todoItems = todoItems.map { task ->
+                                                        if (task.id == selectedTask.id) {
+                                                            updatedTask
+                                                        } else {
+                                                            task
+                                                        }
+                                                    }
+                                                }
+                                                .onFailure { error ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Gagal memperbarui status tugas: ${error.message}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
                                         }
                                     },
 
@@ -1100,19 +1155,31 @@ fun AppNavigation(
                                     },
 
                                     onDelete = {
-                                        todoItems = todoItems.filter {
-                                            it.id != selectedTask.id
+                                        coroutineScope.launch {
+                                            taskRepository.deleteTask(selectedTask.id)
+                                                .onSuccess {
+                                                    todoItems = todoItems.filter {
+                                                        it.id != selectedTask.id
+                                                    }
+
+                                                    selectedTodoId = null
+                                                    currentScreen = "todo"
+
+                                                    ActivityNotificationManager.addNotification(
+                                                        title = "Tugas Dihapus",
+                                                        message = "Menghapus tugas '${selectedTask.title}'",
+                                                        category = NotificationCategory.TODO,
+                                                        actionType = ActionType.UPDATE
+                                                    )
+                                                }
+                                                .onFailure { error ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Gagal menghapus tugas: ${error.message}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
                                         }
-
-                                        selectedTodoId = null
-                                        currentScreen = "todo"
-
-                                        ActivityNotificationManager.addNotification(
-                                            title = "Tugas Dihapus",
-                                            message = "Menghapus tugas '${selectedTask.title}'",
-                                            category = NotificationCategory.TODO,
-                                            actionType = ActionType.UPDATE
-                                        )
                                     }
                                 )
                             }
