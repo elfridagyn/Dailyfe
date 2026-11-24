@@ -1,10 +1,8 @@
+
 package com.example.kostliv.navigation
 
 import android.net.Uri
-import com.example.kostliv.ui.screens.SupabaseConnectionTestScreen
-import androidx.compose.runtime.mutableIntStateOf
-import com.example.kostliv.feature.reminder.ReminderNavGraph
-import com.example.kostliv.feature.reminder.ReminderViewModel
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -24,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,19 +31,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 
 import com.example.kostliv.data.ActionType
 import com.example.kostliv.data.ActivityNotificationManager
 import com.example.kostliv.data.NotificationCategory
+import com.example.kostliv.data.remote.SupabaseClient
 import com.example.kostliv.feature.auth.AuthBrandHeader
 import com.example.kostliv.feature.auth.WelcomeCard
 import com.example.kostliv.feature.auth.LoginCard
@@ -55,23 +59,17 @@ import com.example.kostliv.feature.auth.ResetSentScreen
 import com.example.kostliv.feature.auth.ResetPasswordScreen
 import com.example.kostliv.feature.auth.RegisterSentScreen
 import com.example.kostliv.feature.auth.viewmodel.AuthViewModel
-import io.github.jan.supabase.auth.handleDeeplinks
-
 import com.example.kostliv.feature.dompetku.navigation.DompetKuNavigation
 import com.example.kostliv.feature.dompetku.viewmodel.DompetKuViewModel
-
 import com.example.kostliv.feature.habit.HabitOverviewScreen
 import com.example.kostliv.feature.habit.HabitViewModel
-
 import com.example.kostliv.feature.home.HomeScreen
-
 import com.example.kostliv.feature.journal.screens.AddJournalScreen
 import com.example.kostliv.feature.journal.screens.EditJournalScreen
 import com.example.kostliv.feature.journal.screens.JournalDetailScreen
 import com.example.kostliv.feature.journal.screens.JournalScreen
 import com.example.kostliv.feature.journal.viewmodel.JournalUiEvent
 import com.example.kostliv.feature.journal.viewmodel.JournalViewModel
-
 import com.example.kostliv.feature.profile.EditProfileScreen
 import com.example.kostliv.feature.profile.ProfileScreen
 import com.example.kostliv.feature.profile.NotificationScreen
@@ -80,24 +78,40 @@ import com.example.kostliv.feature.profile.NotificationSettingsScreen
 import com.example.kostliv.feature.profile.PrivacySecurityScreen
 import com.example.kostliv.feature.profile.AppSettingsScreen
 import com.example.kostliv.feature.profile.HelpScreen
-
+import com.example.kostliv.feature.reminder.ReminderNavGraph
+import com.example.kostliv.feature.reminder.ReminderViewModel
 import com.example.kostliv.feature.splitbill.SplitBillNavHost
 import com.example.kostliv.feature.splitbill.viewmodel.SplitBillViewModel
-
+import com.example.kostliv.feature.todo.TodoScheduleScreen
+import com.example.kostliv.feature.todo.ScheduleRepository
 import com.example.kostliv.feature.todo.model.TodoItem
 import com.example.kostliv.feature.todo.model.ScheduleItem
-import com.example.kostliv.feature.todo.TodoScheduleScreen
+import com.example.kostliv.ui.screens.SupabaseConnectionTestScreen
+
+import io.github.jan.supabase.auth.handleDeeplinks
+
+import screens.AddTaskScreen
+import screens.AddScheduleScreen
+import screens.DetailTaskScreen
 
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 
 @Composable
 fun AppNavigation(
     intent: android.content.Intent? = null
 ) {
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val scheduleRepository = remember {
+        ScheduleRepository()
+    }
 
     var currentScreen by remember {
         mutableStateOf("splash")
@@ -150,6 +164,20 @@ fun AppNavigation(
         mutableStateOf<List<ScheduleItem>>(emptyList())
     }
 
+    // NAVIGASI FITUR TODO
+
+    var selectedTodoId by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var selectedScheduleId by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var showTodoAddOptions by remember {
+        mutableStateOf(false)
+    }
+
     // DATA PROFIL
 
     var profileName by remember {
@@ -198,7 +226,6 @@ fun AppNavigation(
 
     // VIEWMODEL
 
-
     val authViewModel: AuthViewModel = viewModel()
     val habitViewModel: HabitViewModel = viewModel()
     val dompetKuViewModel: DompetKuViewModel = viewModel()
@@ -207,30 +234,55 @@ fun AppNavigation(
     val reminderViewModel: ReminderViewModel = viewModel()
 
     val authUiState by authViewModel.uiState.collectAsState()
+
+    // LOGOUT
+
     LaunchedEffect(authUiState.logoutCompleted) {
         if (authUiState.logoutCompleted) {
             currentScreen = "welcome"
             currentTab = "home"
+
             splitBillViewModel.clearBills()
             dompetKuViewModel.clearData()
+
+            // Bersihkan jadwal dari state lokal saat logout.
+            scheduleItems = emptyList()
+            selectedScheduleId = null
 
             authViewModel.consumeLogoutCompleted()
         }
     }
-// NAVIGASI SETELAH LOGIN BERHASIL
+
+    // NAVIGASI SETELAH LOGIN BERHASIL
+
     LaunchedEffect(authUiState.isLoggedIn) {
         if (authUiState.isLoggedIn) {
             profileEmail = authUiState.userEmail
             profileName = authUiState.userName
+
             splitBillViewModel.fetchSplitBills()
             dompetKuViewModel.fetchDompetKuData()
+
+            // Ambil jadwal milik pengguna yang sedang login.
+            scheduleRepository.getSchedules()
+                .onSuccess { schedules ->
+                    scheduleItems = schedules
+                }
+                .onFailure { error ->
+                    android.util.Log.e(
+                        "ScheduleRepository",
+                        "Gagal mengambil jadwal",
+                        error
+                    )
+                }
 
             currentScreen = "home"
             currentTab = "home"
         }
     }
 
-// NAVIGASI SETELAH REGISTER BERHASIL
+    // NAVIGASI SETELAH REGISTER BERHASIL
+
     LaunchedEffect(authUiState.registrationCompleted) {
         if (authUiState.registrationCompleted) {
             registerEmail = authUiState.userEmail
@@ -243,7 +295,8 @@ fun AppNavigation(
         }
     }
 
-// NAVIGASI SETELAH EMAIL RESET TERKIRIM
+    // NAVIGASI SETELAH EMAIL RESET TERKIRIM
+
     LaunchedEffect(authUiState.resetEmailSent) {
         if (authUiState.resetEmailSent) {
             resetEmail = authUiState.userEmail
@@ -253,17 +306,24 @@ fun AppNavigation(
         }
     }
 
-// HANDLE DEEP LINK (MISAL RESET PASSWORD RECOVERY)
+    // HANDLE DEEP LINK
+
     LaunchedEffect(intent) {
         if (intent != null) {
             val data = intent.data
-            if (data != null && data.scheme == "dailyfe" && data.host == "auth-callback") {
-                val isRecovery = data.encodedFragment?.contains("type=recovery") == true ||
-                        data.getQueryParameter("type") == "recovery" ||
-                        data.toString().contains("type=recovery")
+
+            if (
+                data != null &&
+                data.scheme == "dailyfe" &&
+                data.host == "auth-callback"
+            ) {
+                val isRecovery =
+                    data.encodedFragment?.contains("type=recovery") == true ||
+                            data.getQueryParameter("type") == "recovery" ||
+                            data.toString().contains("type=recovery")
 
                 try {
-                    com.example.kostliv.data.remote.SupabaseClient.client.handleDeeplinks(
+                    SupabaseClient.client.handleDeeplinks(
                         intent = intent,
                         onSessionSuccess = {
                             if (isRecovery) {
@@ -276,7 +336,8 @@ fun AppNavigation(
                             }
                         }
                     )
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                }
 
                 if (isRecovery) {
                     currentScreen = "reset_password"
@@ -293,6 +354,7 @@ fun AppNavigation(
     }
 
     // NAVIGASI JOURNAL SETELAH OPERASI REMOTE SUKSES
+
     LaunchedEffect(Unit) {
         journalViewModel.uiEvent.collect { event ->
             when (event) {
@@ -338,11 +400,7 @@ fun AppNavigation(
         0L
     }
 
-    // UANG TERSISA
-
     val remainingMoney = dompetKuUiState.totalBudgetRemaining
-
-
 
     // KONDISI HALAMAN
 
@@ -369,22 +427,28 @@ fun AppNavigation(
                 currentScreen == "dompetku_form") &&
                 !dompetKuUiState.isRootDashboard
 
-    val isJournalSubScreen =
-        currentScreen in listOf(
-            "journal_form",
-            "journal_detail",
-            "journal_edit"
-        )
+    val isJournalSubScreen = currentScreen in listOf(
+        "journal_form",
+        "journal_detail",
+        "journal_edit"
+    )
 
-    val isProfileSubScreen =
-        currentScreen in listOf(
-            "edit_profile",
-            "notifications",
-            "activity_notifications",
-            "privacy_security",
-            "app_settings",
-            "help"
-        )
+    val isProfileSubScreen = currentScreen in listOf(
+        "edit_profile",
+        "notifications",
+        "activity_notifications",
+        "privacy_security",
+        "app_settings",
+        "help"
+    )
+
+    val isTodoSubScreen = currentScreen in listOf(
+        "todo_form",
+        "todo_detail",
+        "todo_edit",
+        "todo_schedule_form",
+        "todo_schedule_edit"
+    )
 
     val habitUiState by habitViewModel.uiState.collectAsState()
 
@@ -396,7 +460,10 @@ fun AppNavigation(
         currentScreen = when (currentScreen) {
             "welcome" -> "welcome"
             "login", "register" -> "welcome"
-            "forgot_password", "reset_sent", "reset_password", "register_sent" -> "login"
+            "forgot_password",
+            "reset_sent",
+            "reset_password",
+            "register_sent" -> "login"
             else -> "welcome"
         }
 
@@ -414,7 +481,15 @@ fun AppNavigation(
             "journal_detail" -> "journal"
             "journal_form" -> "journal"
 
-            "activity_notifications" -> if (previousScreen == "home") "home" else "profile"
+            "todo_detail" -> "todo"
+            "todo_form" -> "todo"
+            "todo_edit" -> "todo_detail"
+            "todo_schedule_form" -> "todo"
+            "todo_schedule_edit" -> "todo"
+
+            "activity_notifications" ->
+                if (previousScreen == "home") "home" else "profile"
+
             "notifications" -> "profile"
             "edit_profile" -> "profile"
             "privacy_security" -> "profile"
@@ -460,7 +535,7 @@ fun AppNavigation(
         )
     }
 
-    // TAMPILKAN SPLASH SCREEN DULU TANPA SCAFFOLD / TRANSISI
+    // SPLASH SCREEN
 
     if (currentScreen == "splash") {
         SplashScreen(
@@ -478,21 +553,19 @@ fun AppNavigation(
         contentWindowInsets = WindowInsets(0),
 
         bottomBar = {
-
             if (
                 !isAuthScreen &&
                 !isDompetKuSubScreen &&
                 !isSplitBillSubScreen &&
                 !isJournalSubScreen &&
-                !isProfileSubScreen
+                !isProfileSubScreen &&
+                !isTodoSubScreen
             ) {
-
                 DynamicBottomBar(
                     currentTab = currentTab,
                     centerAction = centerAction,
 
                     onTabSelected = { tab ->
-
                         currentTab = tab
 
                         if (tab == "finance") {
@@ -524,16 +597,22 @@ fun AppNavigation(
                                 addReminderRequest++
                             }
 
-                            "splitbill" -> scanReceiptRequest++
-                            "journal" -> currentScreen = "journal_form"
-                            "todo" -> currentScreen = "todo_form"
+                            "splitbill" -> {
+                                scanReceiptRequest++
+                            }
 
+                            "journal" -> {
+                                currentScreen = "journal_form"
+                            }
+
+                            "todo" -> {
+                                showTodoAddOptions = true
+                            }
                         }
                     }
                 )
             }
         }
-
     ) { innerPadding ->
 
         Box(
@@ -560,8 +639,6 @@ fun AppNavigation(
                         )
                 ) {
 
-                    // HEADER DAILYFE
-
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -571,29 +648,20 @@ fun AppNavigation(
                         AuthBrandHeader()
                     }
 
-                    // ANIMASI KARTU AUTENTIKASI
-
                     AnimatedContent(
                         targetState = currentScreen,
 
                         transitionSpec = {
-
                             (
                                     slideInVertically(
                                         animationSpec = tween(400)
-                                    ) { fullHeight ->
-                                        fullHeight
-                                    } + fadeIn(
-                                        animationSpec = tween(300)
-                                    )
+                                    ) { fullHeight -> fullHeight } +
+                                            fadeIn(animationSpec = tween(300))
                                     ) togetherWith (
                                     slideOutVertically(
                                         animationSpec = tween(350)
-                                    ) { fullHeight ->
-                                        -fullHeight
-                                    } + fadeOut(
-                                        animationSpec = tween(200)
-                                    )
+                                    ) { fullHeight -> -fullHeight } +
+                                            fadeOut(animationSpec = tween(200))
                                     )
                         },
 
@@ -603,16 +671,12 @@ fun AppNavigation(
 
                         when (cardScreen) {
 
-                            // WELCOME CARD
-
                             "welcome" -> {
-
                                 WelcomeCard(
                                     onLoginClick = {
                                         authViewModel.clearMessage()
                                         currentScreen = "login"
                                     },
-
                                     onRegisterClick = {
                                         authViewModel.clearMessage()
                                         currentScreen = "register"
@@ -620,10 +684,7 @@ fun AppNavigation(
                                 )
                             }
 
-                            // LOGIN CARD
-
                             "login" -> {
-
                                 LoginCard(
                                     errorMessage = authUiState.errorMessage,
 
@@ -643,10 +704,7 @@ fun AppNavigation(
                                 )
                             }
 
-                            // REGISTER CARD
-
                             "register" -> {
-
                                 RegisterCard(
                                     errorMessage = authUiState.errorMessage,
 
@@ -676,7 +734,6 @@ fun AppNavigation(
                     targetState = currentScreen,
 
                     transitionSpec = {
-
                         (
                                 fadeIn(
                                     animationSpec = tween(
@@ -713,18 +770,16 @@ fun AppNavigation(
                 ) { screen ->
 
                     when (screen) {
+
                         // SUPABASE CONNECTION TEST
 
                         "supabase_test" -> {
-
                             SupabaseConnectionTestScreen()
-
                         }
 
                         // FORGOT PASSWORD
 
                         "forgot_password" -> {
-
                             ForgotPasswordScreen(
                                 errorMessage = authUiState.errorMessage,
 
@@ -742,10 +797,8 @@ fun AppNavigation(
                         // RESET SENT
 
                         "reset_sent" -> {
-
                             ResetSentScreen(
                                 email = resetEmail,
-
                                 onBackToLogin = {
                                     authViewModel.clearMessage()
                                     currentScreen = "login"
@@ -753,10 +806,9 @@ fun AppNavigation(
                             )
                         }
 
-                        // RESET PASSWORD (BUAT PASSWORD BARU)
+                        // RESET PASSWORD
 
                         "reset_password" -> {
-
                             ResetPasswordScreen(
                                 errorMessage = authUiState.errorMessage,
                                 isLoading = authUiState.isLoading,
@@ -775,10 +827,8 @@ fun AppNavigation(
                         // REGISTER SENT
 
                         "register_sent" -> {
-
                             RegisterSentScreen(
                                 email = registerEmail,
-
                                 onBackToLogin = {
                                     authViewModel.clearMessage()
                                     currentScreen = "login"
@@ -789,7 +839,6 @@ fun AppNavigation(
                         // HOME
 
                         "home" -> {
-
                             HomeScreen(
                                 profileName = profileName,
                                 remainingMoney = remainingMoney,
@@ -799,7 +848,6 @@ fun AppNavigation(
                                 scheduleItems = scheduleItems,
 
                                 onFeatureClick = { destination ->
-
                                     currentScreen = destination
 
                                     currentTab = when (destination) {
@@ -820,14 +868,12 @@ fun AppNavigation(
                         // DOMPETKU
 
                         "dompetku" -> {
-
                             DompetKuNavigation(
                                 viewModel = dompetKuViewModel
                             )
                         }
 
                         "dompetku_form" -> {
-
                             LaunchedEffect(Unit) {
                                 dompetKuViewModel.openAddExpenseForm()
                                 currentScreen = "dompetku"
@@ -837,7 +883,6 @@ fun AppNavigation(
                         // HABIT TRACKER
 
                         "habit" -> {
-
                             HabitOverviewScreen(
                                 viewModel = habitViewModel,
                                 onBackClick = {
@@ -850,7 +895,6 @@ fun AppNavigation(
                         // SPLIT BILL
 
                         "splitbill" -> {
-
                             SplitBillNavHost(
                                 onExit = {
                                     currentScreen = "home"
@@ -869,55 +913,311 @@ fun AppNavigation(
                         // TODO SCHEDULE
 
                         "todo" -> {
-
                             TodoScheduleScreen(
                                 todoItems = todoItems,
                                 scheduleItems = scheduleItems,
 
                                 onTodoCheckedChange = { todoId, isChecked ->
+                                    val targetTodo = todoItems.find {
+                                        it.id == todoId
+                                    }
 
-                                    val targetTodo = todoItems.find { it.id == todoId }
                                     val title = targetTodo?.title ?: "Tugas"
+
                                     ActivityNotificationManager.addNotification(
-                                        title = if (isChecked) "Tugas Selesai" else "Status Tugas Diubah",
+                                        title = if (isChecked) {
+                                            "Tugas Selesai"
+                                        } else {
+                                            "Status Tugas Diubah"
+                                        },
                                         message = "${if (isChecked) "Menyelesaikan" else "Membatalkan penyelesaian"} tugas '$title'",
                                         category = NotificationCategory.TODO,
                                         actionType = ActionType.UPDATE
                                     )
 
                                     todoItems = todoItems.map { todo ->
-
                                         if (todo.id == todoId) {
-
                                             todo.copy(
-                                                isCompleted = isChecked
+                                                isCompleted = isChecked,
+                                                completedAt = if (isChecked) {
+                                                    SimpleDateFormat(
+                                                        "dd MMM yyyy, HH.mm",
+                                                        Locale("id", "ID")
+                                                    ).format(Date())
+                                                } else {
+                                                    ""
+                                                }
                                             )
-
                                         } else {
-
                                             todo
                                         }
                                     }
+                                },
+
+                                onTodoClick = { todoId ->
+                                    selectedTodoId = todoId
+                                    currentScreen = "todo_detail"
+                                },
+
+                                onAddTaskClick = {
+                                    selectedTodoId = null
+                                    currentScreen = "todo_form"
+                                },
+
+                                onScheduleClick = { scheduleId ->
+                                    selectedScheduleId = scheduleId
+                                    currentScreen = "todo_schedule_edit"
                                 }
                             )
                         }
 
-                        // REMINDER
+                        // TAMBAH DAN EDIT TUGAS
+
+                        "todo_form", "todo_edit" -> {
+                            val editingTask = if (screen == "todo_edit") {
+                                todoItems.find {
+                                    it.id == selectedTodoId
+                                }
+                            } else {
+                                null
+                            }
+
+                            if (screen == "todo_edit" && editingTask == null) {
+                                LaunchedEffect(Unit) {
+                                    currentScreen = "todo"
+                                }
+                            } else {
+                                AddTaskScreen(
+                                    initialTask = editingTask,
+
+                                    onBack = {
+                                        currentScreen = if (screen == "todo_edit") {
+                                            "todo_detail"
+                                        } else {
+                                            "todo"
+                                        }
+                                    },
+
+                                    onSave = { title, description, priority, label, deadline ->
+                                        val taskTime = deadline.substringAfterLast(" ").trim()
+
+                                        if (editingTask == null) {
+                                            val newTask = TodoItem(
+                                                id = UUID.randomUUID().toString(),
+                                                title = title,
+                                                time = taskTime,
+                                                category = label,
+                                                deadline = deadline,
+                                                priority = priority,
+                                                description = description,
+                                                label = label
+                                            )
+
+                                            todoItems = todoItems + newTask
+
+                                            ActivityNotificationManager.addNotification(
+                                                title = "Tugas Ditambahkan",
+                                                message = "Menambahkan tugas '$title'",
+                                                category = NotificationCategory.TODO,
+                                                actionType = ActionType.UPDATE
+                                            )
+                                        } else {
+                                            todoItems = todoItems.map { task ->
+                                                if (task.id == editingTask.id) {
+                                                    task.copy(
+                                                        title = title,
+                                                        time = taskTime,
+                                                        category = label,
+                                                        deadline = deadline,
+                                                        priority = priority,
+                                                        description = description,
+                                                        label = label
+                                                    )
+                                                } else {
+                                                    task
+                                                }
+                                            }
+
+                                            ActivityNotificationManager.addNotification(
+                                                title = "Tugas Diperbarui",
+                                                message = "Mengubah tugas '$title'",
+                                                category = NotificationCategory.TODO,
+                                                actionType = ActionType.UPDATE
+                                            )
+                                        }
+
+                                        selectedTodoId = null
+                                        currentScreen = "todo"
+                                        currentTab = "activity"
+                                    }
+                                )
+                            }
+                        }
+
+                        // DETAIL TUGAS
+
+                        "todo_detail" -> {
+                            val selectedTask = todoItems.find {
+                                it.id == selectedTodoId
+                            }
+
+                            if (selectedTask == null) {
+                                LaunchedEffect(Unit) {
+                                    currentScreen = "todo"
+                                }
+                            } else {
+                                DetailTaskScreen(
+                                    task = selectedTask,
+
+                                    onBack = {
+                                        currentScreen = "todo"
+                                    },
+
+                                    onToggleComplete = {
+                                        todoItems = todoItems.map { task ->
+                                            if (task.id == selectedTask.id) {
+                                                val completed = !task.isCompleted
+
+                                                task.copy(
+                                                    isCompleted = completed,
+                                                    completedAt = if (completed) {
+                                                        SimpleDateFormat(
+                                                            "dd MMM yyyy, HH.mm",
+                                                            Locale("id", "ID")
+                                                        ).format(Date())
+                                                    } else {
+                                                        ""
+                                                    }
+                                                )
+                                            } else {
+                                                task
+                                            }
+                                        }
+                                    },
+
+                                    onEdit = {
+                                        currentScreen = "todo_edit"
+                                    },
+
+                                    onDelete = {
+                                        todoItems = todoItems.filter {
+                                            it.id != selectedTask.id
+                                        }
+
+                                        selectedTodoId = null
+                                        currentScreen = "todo"
+
+                                        ActivityNotificationManager.addNotification(
+                                            title = "Tugas Dihapus",
+                                            message = "Menghapus tugas '${selectedTask.title}'",
+                                            category = NotificationCategory.TODO,
+                                            actionType = ActionType.UPDATE
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        // TAMBAH DAN EDIT JADWAL KULIAH
+
+                        "todo_schedule_form", "todo_schedule_edit" -> {
+                            val editingSchedule =
+                                if (screen == "todo_schedule_edit") {
+                                    scheduleItems.find {
+                                        it.id == selectedScheduleId
+                                    }
+                                } else {
+                                    null
+                                }
+
+                            if (
+                                screen == "todo_schedule_edit" &&
+                                editingSchedule == null
+                            ) {
+                                LaunchedEffect(Unit) {
+                                    currentScreen = "todo"
+                                }
+                            } else {
+                                AddScheduleScreen(
+                                    initialSchedule = editingSchedule,
+
+                                    onBack = {
+                                        selectedScheduleId = null
+                                        currentScreen = "todo"
+                                    },
+
+                                    onSave = { schedule ->
+                                        coroutineScope.launch {
+                                            val result =
+                                                if (editingSchedule == null) {
+                                                    scheduleRepository.addSchedule(schedule)
+                                                } else {
+                                                    scheduleRepository.updateSchedule(schedule)
+                                                }
+
+                                            result.onSuccess {
+                                                scheduleItems =
+                                                    if (editingSchedule == null) {
+                                                        scheduleItems + schedule
+                                                    } else {
+                                                        scheduleItems.map { item ->
+                                                            if (item.id == schedule.id) {
+                                                                schedule
+                                                            } else {
+                                                                item
+                                                            }
+                                                        }
+                                                    }
+
+                                                ActivityNotificationManager.addNotification(
+                                                    title = if (editingSchedule == null) {
+                                                        "Jadwal Ditambahkan"
+                                                    } else {
+                                                        "Jadwal Diperbarui"
+                                                    },
+                                                    message = if (editingSchedule == null) {
+                                                        "Menambahkan jadwal '${schedule.courseName}'"
+                                                    } else {
+                                                        "Mengubah jadwal '${schedule.courseName}'"
+                                                    },
+                                                    category = NotificationCategory.TODO,
+                                                    actionType = ActionType.UPDATE
+                                                )
+
+                                                selectedScheduleId = null
+                                                currentScreen = "todo"
+                                                currentTab = "activity"
+                                            }
+
+                                            result.onFailure { error ->
+                                                Toast.makeText(
+                                                    context,
+                                                    error.message ?: "Gagal menyimpan jadwal",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+
+                                                android.util.Log.e(
+                                                    "ScheduleRepository",
+                                                    "Gagal menyimpan jadwal",
+                                                    error
+                                                )
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
 
                         // REMINDER
 
                         "reminder" -> {
-
                             ReminderNavGraph(
                                 onExit = {
                                     currentScreen = "home"
                                     currentTab = "home"
                                 },
-
                                 showAddButton = false,
-
                                 addReminderRequest = addReminderRequest,
-
                                 viewModel = reminderViewModel
                             )
                         }
@@ -925,34 +1225,42 @@ fun AppNavigation(
                         // PROFILE
 
                         "profile" -> {
-
                             ProfileScreen(
                                 profileName = profileName,
                                 profileEmail = profileEmail,
                                 profileImageUri = profileImageUri,
-                                completedTaskCount = todoItems.count { it.isCompleted },
+                                completedTaskCount = todoItems.count {
+                                    it.isCompleted
+                                },
                                 completedHabitCount = habitUiState.completedCount,
                                 totalHabitCount = habitUiState.totalCount,
+
                                 onEditProfile = {
                                     currentScreen = "edit_profile"
                                 },
+
                                 onActivityNotificationsClick = {
                                     previousScreen = currentScreen
                                     currentScreen = "activity_notifications"
                                 },
+
                                 onNotificationsClick = {
                                     previousScreen = currentScreen
                                     currentScreen = "notifications"
                                 },
+
                                 onPrivacySecurityClick = {
                                     currentScreen = "privacy_security"
                                 },
+
                                 onAppSettingsClick = {
                                     currentScreen = "app_settings"
                                 },
+
                                 onHelpClick = {
                                     currentScreen = "help"
                                 },
+
                                 onLogout = {
                                     authViewModel.logout()
                                 }
@@ -964,7 +1272,12 @@ fun AppNavigation(
                         "activity_notifications" -> {
                             ActivityNotificationScreen(
                                 onBack = {
-                                    currentScreen = if (previousScreen == "home") "home" else "profile"
+                                    currentScreen =
+                                        if (previousScreen == "home") {
+                                            "home"
+                                        } else {
+                                            "profile"
+                                        }
                                 }
                             )
                         }
@@ -984,15 +1297,19 @@ fun AppNavigation(
                         "privacy_security" -> {
                             PrivacySecurityScreen(
                                 hideBalance = hideBalance,
+
                                 onHideBalanceChanged = { enabled ->
                                     hideBalance = enabled
                                 },
+
                                 onChangePassword = { newPassword ->
                                     authViewModel.updatePassword(newPassword)
                                 },
+
                                 onDeleteAccount = {
                                     authViewModel.logout()
                                 },
+
                                 onBack = {
                                     currentScreen = "profile"
                                 }
@@ -1004,9 +1321,11 @@ fun AppNavigation(
                         "app_settings" -> {
                             AppSettingsScreen(
                                 currentCurrency = currentCurrency,
+
                                 onCurrencyChanged = { currency ->
                                     currentCurrency = currency
                                 },
+
                                 onBack = {
                                     currentScreen = "profile"
                                 }
@@ -1026,7 +1345,6 @@ fun AppNavigation(
                         // EDIT PROFILE
 
                         "edit_profile" -> {
-
                             EditProfileScreen(
                                 initialName = profileName,
                                 initialEmail = profileEmail,
@@ -1042,6 +1360,7 @@ fun AppNavigation(
                                             profileName = name
                                         }
                                     }
+
                                     profileEmail = email
                                     profilePhone = phone
 
@@ -1066,14 +1385,11 @@ fun AppNavigation(
                         // JOURNAL OVERVIEW
 
                         "journal" -> {
-
                             JournalScreen(
                                 uiState = journalUiState,
 
                                 onCardClick = { journalId ->
-
                                     selectedJournalId = journalId
-
                                     currentScreen = "journal_detail"
                                 },
 
@@ -1099,15 +1415,27 @@ fun AppNavigation(
                         // TAMBAH JURNAL
 
                         "journal_form" -> {
-                            val context = androidx.compose.ui.platform.LocalContext.current
+                            val journalContext =
+                                LocalContext.current
+
                             AddJournalScreen(
                                 onBack = {
                                     currentScreen = "journal"
                                 },
 
                                 onSave = { newEntry ->
-                                    val (bytes, fileName, mimeType) = readBytesAndNameFromUri(context, newEntry.photoUri)
-                                    journalViewModel.addJournal(newEntry, bytes, fileName, mimeType)
+                                    val (bytes, fileName, mimeType) =
+                                        readBytesAndNameFromUri(
+                                            journalContext,
+                                            newEntry.photoUri
+                                        )
+
+                                    journalViewModel.addJournal(
+                                        newEntry,
+                                        bytes,
+                                        fileName,
+                                        mimeType
+                                    )
                                 }
                             )
                         }
@@ -1115,7 +1443,6 @@ fun AppNavigation(
                         // DETAIL JURNAL
 
                         "journal_detail" -> {
-
                             val currentEntry =
                                 journalUiState.entries.find {
                                     it.id == selectedJournalId
@@ -1129,14 +1456,11 @@ fun AppNavigation(
                                 },
 
                                 onEdit = { journalId ->
-
                                     selectedJournalId = journalId
-
                                     currentScreen = "journal_edit"
                                 },
 
                                 onDelete = { journalId ->
-
                                     journalViewModel.deleteJournal(journalId)
                                 }
                             )
@@ -1145,7 +1469,9 @@ fun AppNavigation(
                         // EDIT JURNAL
 
                         "journal_edit" -> {
-                            val context = androidx.compose.ui.platform.LocalContext.current
+                            val journalContext =
+                                LocalContext.current
+
                             val currentEntry =
                                 journalUiState.entries.find {
                                     it.id == selectedJournalId
@@ -1161,14 +1487,24 @@ fun AppNavigation(
                                 onSave = { updatedEntry ->
                                     val oldPhotoUri = currentEntry?.photoUri
                                     val newPhotoUri = updatedEntry.photoUri
-                                    val removeImage = oldPhotoUri != null && newPhotoUri == null
-                                    val isNewImage = newPhotoUri != null && newPhotoUri != oldPhotoUri && newPhotoUri.startsWith("content://")
 
-                                    val (bytes, fileName, mimeType) = if (isNewImage) {
-                                        readBytesAndNameFromUri(context, newPhotoUri)
-                                    } else {
-                                        Triple(null, null, null)
-                                    }
+                                    val removeImage =
+                                        oldPhotoUri != null && newPhotoUri == null
+
+                                    val isNewImage =
+                                        newPhotoUri != null &&
+                                                newPhotoUri != oldPhotoUri &&
+                                                newPhotoUri.startsWith("content://")
+
+                                    val (bytes, fileName, mimeType) =
+                                        if (isNewImage) {
+                                            readBytesAndNameFromUri(
+                                                journalContext,
+                                                newPhotoUri
+                                            )
+                                        } else {
+                                            Triple(null, null, null)
+                                        }
 
                                     journalViewModel.updateJournal(
                                         updatedEntry = updatedEntry,
@@ -1186,14 +1522,11 @@ fun AppNavigation(
                         // PLACEHOLDER FITUR LAIN
 
                         else -> {
-
                             FeaturePlaceholder(
                                 screen = screen,
 
                                 onBack = {
-
                                     currentScreen = when {
-
                                         screen.startsWith("dompetku_") ->
                                             "dompetku"
 
@@ -1213,11 +1546,8 @@ fun AppNavigation(
                                     }
 
                                     currentTab = when (currentScreen) {
-
                                         "todo" -> "activity"
-
                                         "dompetku" -> "finance"
-
                                         else -> "home"
                                     }
                                 }
@@ -1225,6 +1555,56 @@ fun AppNavigation(
                         }
                     }
                 }
+            }
+
+            // DIALOG PILIHAN TAMBAH AKTIVITAS
+
+            if (showTodoAddOptions && currentScreen == "todo") {
+                AlertDialog(
+                    onDismissRequest = {
+                        showTodoAddOptions = false
+                    },
+
+                    title = {
+                        Text("Tambah Aktivitas")
+                    },
+
+                    text = {
+                        Column {
+                            TextButton(
+                                onClick = {
+                                    showTodoAddOptions = false
+                                    selectedTodoId = null
+                                    currentScreen = "todo_form"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Tambah Tugas")
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    showTodoAddOptions = false
+                                    selectedScheduleId = null
+                                    currentScreen = "todo_schedule_form"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Tambah Jadwal Kuliah")
+                            }
+                        }
+                    },
+
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                showTodoAddOptions = false
+                            }
+                        ) {
+                            Text("Batal")
+                        }
+                    }
+                )
             }
         }
     }
@@ -1238,7 +1618,6 @@ private fun FeaturePlaceholder(
     screen: String,
     onBack: () -> Unit
 ) {
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1246,7 +1625,6 @@ private fun FeaturePlaceholder(
 
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-
         Text(
             text = screen
                 .replace("_", " ")
@@ -1262,27 +1640,52 @@ private fun FeaturePlaceholder(
         TextButton(
             onClick = onBack
         ) {
-
             Text("Kembali")
         }
     }
 }
 
-private fun readBytesAndNameFromUri(context: android.content.Context, uriString: String?): Triple<ByteArray?, String?, String?> {
-    if (uriString.isNullOrBlank() || !uriString.startsWith("content://")) return Triple(null, null, null)
+
+private fun readBytesAndNameFromUri(
+    context: android.content.Context,
+    uriString: String?
+): Triple<ByteArray?, String?, String?> {
+
+    if (
+        uriString.isNullOrBlank() ||
+        !uriString.startsWith("content://")
+    ) {
+        return Triple(null, null, null)
+    }
+
     return try {
         val uri = Uri.parse(uriString)
         val mimeType = context.contentResolver.getType(uri)
         val inputStream = context.contentResolver.openInputStream(uri)
-        val bytes = inputStream?.readBytes()
-        var fileName = "journal_image_${System.currentTimeMillis()}.jpg"
-        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+        val bytes = inputStream?.use { it.readBytes() }
+
+        var fileName =
+            "journal_image_${System.currentTimeMillis()}.jpg"
+
+        context.contentResolver.query(
+            uri,
+            null,
+            null,
+            null,
+            null
+        )?.use { cursor ->
+
+            val nameIndex = cursor.getColumnIndex(
+                android.provider.OpenableColumns.DISPLAY_NAME
+            )
+
             if (cursor.moveToFirst() && nameIndex != -1) {
                 fileName = cursor.getString(nameIndex) ?: fileName
             }
         }
+
         Triple(bytes, fileName, mimeType)
+
     } catch (_: Exception) {
         Triple(null, null, null)
     }
