@@ -49,6 +49,7 @@ import com.example.kostliv.data.ActionType
 import com.example.kostliv.data.ActivityNotificationManager
 import com.example.kostliv.data.NotificationCategory
 import com.example.kostliv.data.remote.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import com.example.kostliv.feature.auth.AuthBrandHeader
 import com.example.kostliv.feature.auth.WelcomeCard
 import com.example.kostliv.feature.auth.LoginCard
@@ -165,11 +166,11 @@ fun AppNavigation(
     // DATA PROFIL
 
     var profileName by remember {
-        mutableStateOf("Elfrida Gyon Widad")
+        mutableStateOf("Pengguna")
     }
 
     var profileEmail by remember {
-        mutableStateOf("elfrida@email.com")
+        mutableStateOf("")
     }
 
     var profilePhone by remember {
@@ -223,7 +224,7 @@ fun AppNavigation(
 
     LaunchedEffect(authUiState.logoutCompleted) {
         if (authUiState.logoutCompleted) {
-            currentScreen = "welcome"
+            currentScreen = "login"
             currentTab = "home"
 
             splitBillViewModel.clearBills()
@@ -238,6 +239,15 @@ fun AppNavigation(
             selectedTodoId = null
 
             authViewModel.consumeLogoutCompleted()
+        }
+    }
+
+    LaunchedEffect(authUiState.userEmail, authUiState.userName) {
+        if (authUiState.userEmail.isNotBlank()) {
+            profileEmail = authUiState.userEmail
+        }
+        if (authUiState.userName.isNotBlank()) {
+            profileName = authUiState.userName
         }
     }
 
@@ -283,8 +293,10 @@ fun AppNavigation(
                     ).show()
                 }
 
-            currentScreen = "home"
-            currentTab = "home"
+            if (currentScreen != "splash") {
+                currentScreen = "home"
+                currentTab = "home"
+            }
         }
     }
 
@@ -547,7 +559,12 @@ fun AppNavigation(
     if (currentScreen == "splash") {
         SplashScreen(
             onContinue = {
-                currentScreen = "welcome"
+                if (authUiState.isLoggedIn || SupabaseClient.client.auth.currentUserOrNull() != null) {
+                    currentScreen = "home"
+                    currentTab = "home"
+                } else {
+                    currentScreen = "login"
+                }
             }
         )
         return

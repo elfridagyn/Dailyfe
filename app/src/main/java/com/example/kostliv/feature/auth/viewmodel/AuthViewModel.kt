@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.kostliv.data.remote.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,46 @@ class AuthViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        observeSessionStatus()
+    }
+
+    private fun observeSessionStatus() {
+        viewModelScope.launch {
+            try {
+                supabase.auth.sessionStatus.collect { status ->
+                    when (status) {
+                        is SessionStatus.Authenticated -> {
+                            val user = supabase.auth.currentUserOrNull()
+                            if (user != null) {
+                                val cleanEmail = user.email ?: ""
+                                val fullName = user.userMetadata?.get("full_name")?.let {
+                                    if (it is kotlinx.serialization.json.JsonPrimitive) it.content else it.toString().removeSurrounding("\"")
+                                } ?: cleanEmail.substringBefore("@")
+
+                                _uiState.value = _uiState.value.copy(
+                                    userEmail = cleanEmail,
+                                    userName = fullName,
+                                    isLoggedIn = true
+                                )
+                            }
+                        }
+                        is SessionStatus.NotAuthenticated -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoggedIn = false,
+                                userEmail = "",
+                                userName = ""
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AuthViewModel", "Gagal mengobservasi sessionStatus: ${e.message}", e)
+            }
+        }
+    }
 
     // LOGIN
     fun login(email: String, password: String) {
