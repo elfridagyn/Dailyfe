@@ -632,7 +632,7 @@ class JournalViewModelTest {
 
         viewModel.updateJournal(updated)
 
-        assertEquals(JournalUiEvent.UpdateSuccess, eventReceived)
+        assertEquals(JournalUiEvent.UpdateSuccess(target.id), eventReceived)
         assertNull(viewModel.uiState.value.errorMessage)
         assertEquals("Konten telah berhasil diedit.", viewModel.getJournalById(target.id)?.content)
 

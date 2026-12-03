@@ -27,7 +27,7 @@ import java.util.Calendar
  */
 sealed interface JournalUiEvent {
     data object SaveSuccess : JournalUiEvent
-    data object UpdateSuccess : JournalUiEvent
+    data class UpdateSuccess(val journalId: String) : JournalUiEvent
     data object DeleteSuccess : JournalUiEvent
 }
 
@@ -289,7 +289,7 @@ class JournalViewModel(
                         }
                     )
                 }
-                _uiEvent.send(JournalUiEvent.UpdateSuccess)
+                _uiEvent.send(JournalUiEvent.UpdateSuccess(savedEntry.id))
             }.onFailure { error ->
                 _uiState.update { state ->
                     state.copy(
