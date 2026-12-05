@@ -20,8 +20,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 sealed interface ReminderRoute {
     object Home : ReminderRoute
     object Add : ReminderRoute
-    data class Detail(val id: Int) : ReminderRoute
-    data class Edit(val id: Int) : ReminderRoute
+    data class Detail(val id: String) : ReminderRoute
+    data class Edit(val id: String) : ReminderRoute
 }
 
 @Composable

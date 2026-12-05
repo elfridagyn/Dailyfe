@@ -23,18 +23,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.NumberFormat
 import java.util.Locale
-
+import androidx.compose.ui.platform.LocalContext
 private fun formatRupiahDetail(amount: Long): String =
     "Rp" + NumberFormat.getInstance(Locale("id", "ID")).format(amount)
 
 @Composable
 fun ReminderDetailScreen(
-    reminderId: Int,
+    reminderId: String,
     onBack: () -> Unit = {},
-    onEdit: (Int) -> Unit = {},
+    onEdit: (String) -> Unit = {},
     onDeleted: () -> Unit = {},
     viewModel: ReminderViewModel = viewModel()
 ) {
+    val context = LocalContext.current
     val allReminders by viewModel.reminders.collectAsState()
     val reminder = allReminders.find { it.id == reminderId }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -97,7 +98,9 @@ fun ReminderDetailScreen(
                 )
                 Switch(
                     checked = reminder.isActive,
-                    onCheckedChange = { viewModel.toggleActive(reminder.id) },
+                    onCheckedChange = {
+                        viewModel.toggleActive(reminder.id, context)
+                    },
                     colors = SwitchDefaults.colors(
                         checkedTrackColor = ReminderColors.DeepRose,
                         checkedThumbColor = Color.White,
@@ -150,8 +153,9 @@ fun ReminderDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
-                    viewModel.deleteReminder(reminder.id)
-                    onDeleted()
+                    viewModel.deleteReminder(reminder.id, context) {
+                        onDeleted()
+                    }
                 }) { Text("Hapus", color = Color(0xFFD32F2F)) }
             },
             dismissButton = {
@@ -245,11 +249,11 @@ private fun DetailRow(label: String, value: String) {
 @Preview(showBackground = true, name = "Detail tagihan")
 @Composable
 private fun ReminderDetailPreview() {
-    ReminderDetailScreen(reminderId = 1)
+    ReminderDetailScreen(reminderId = "preview-1")
 }
 
 @Preview(showBackground = true, name = "Detail kegiatan")
 @Composable
 private fun ReminderDetailKegiatanPreview() {
-    ReminderDetailScreen(reminderId = 4)
+    ReminderDetailScreen(reminderId = "preview-4")
 }

@@ -1,6 +1,9 @@
+
 package com.example.kostliv.feature.reminder
 
-enum class ReminderType { KEGIATAN, TAGIHAN }
+enum class ReminderType {
+    KEGIATAN, TAGIHAN
+}
 
 enum class ReminderRepeat(val label: String) {
     SEKALI("Sekali"),
@@ -9,13 +12,13 @@ enum class ReminderRepeat(val label: String) {
 }
 
 data class Reminder(
-    val id: Int,
+    val id: String,
     val title: String,
     val type: ReminderType,
-    val date: String,              // contoh: "5 November 2026"
-    val time: String,              // contoh: "08.00"
+    val date: String,
+    val time: String,
     val repeat: ReminderRepeat,
-    val amount: Long? = null,      // hanya untuk tagihan
+    val amount: Long? = null,
     val isActive: Boolean = true
 ) {
     // Teks jadwal yang dipakai di kartu daftar
