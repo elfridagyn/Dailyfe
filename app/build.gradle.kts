@@ -142,4 +142,7 @@ dependencies {
     // Debug
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
 }

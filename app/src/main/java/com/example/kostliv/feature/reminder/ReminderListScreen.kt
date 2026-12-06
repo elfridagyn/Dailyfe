@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.NumberFormat
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
 
 object ReminderColors {
     val RosePink = Color(0xFFE98FA8)
@@ -42,10 +43,12 @@ private fun formatRupiah(amount: Long): String =
 @Composable
 fun ReminderListScreen(
     onAddClick: () -> Unit = {},
-    onItemClick: (Int) -> Unit = {},
+    onItemClick: (String) -> Unit = {},
     onBackClick: () -> Unit = {},
     viewModel: ReminderViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+
     val reminders by viewModel.filteredReminders.collectAsState()
     val allReminders by viewModel.reminders.collectAsState()
     val filter by viewModel.filter.collectAsState()
@@ -73,6 +76,8 @@ fun ReminderListScreen(
             }
         }
 
+
+
         LazyColumn(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -81,7 +86,9 @@ fun ReminderListScreen(
                 ReminderCard(
                     reminder = reminder,
                     onClick = { onItemClick(reminder.id) },
-                    onToggle = { viewModel.toggleActive(reminder.id) }
+                    onToggle = {
+                        viewModel.toggleActive(reminder.id, context)
+                    }
                 )
             }
         }
