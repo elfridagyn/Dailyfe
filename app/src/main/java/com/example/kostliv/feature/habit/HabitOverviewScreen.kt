@@ -94,53 +94,10 @@ private fun HabitHeaderBackground(height: Dp) {
 
 // ------------------- MAIN SCREEN -------------------
 
-@Composable
-fun HabitOverviewScreen(
-    viewModel: HabitViewModel = viewModel(),
-    onBackClick: () -> Unit = {}
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-    when (uiState.currentScreen) {
-        HabitScreenType.OVERVIEW ->
-            HabitOverviewContent(
-                uiState = uiState,
-                onSelectDate = viewModel::selectDate,
-                onPreviousWeek = viewModel::previousWeek,
-                onNextWeek = viewModel::nextWeek,
-                onSelectHabit = viewModel::selectHabitForDetail,
-                onToggleCheck = { habitId ->
-                    viewModel.toggleCheckHabit(habitId, uiState.selectedDate)
-                },
-                onRetry = viewModel::loadHabits,
-                onBackClick = onBackClick
-            )
-
-        HabitScreenType.DETAIL ->
-            HabitDetailContent(
-                uiState = uiState,
-                onBackClick = viewModel::navigateBackToOverview,
-                onEditClick = viewModel::openEditForm,
-                onDeleteClick = viewModel::deleteHabit,
-                onToggleDate = { habitId, date ->
-                    viewModel.toggleCheckHabit(habitId, date)
-                }
-            )
-
-        HabitScreenType.FORM_ADD,
-        HabitScreenType.FORM_EDIT ->
-            HabitFormContent(
-                uiState = uiState,
-                onBackClick = viewModel::navigateBackToOverview,
-                onSaveClick = viewModel::saveHabit
-            )
-    }
-}
-
 // ------------------- 1. OVERVIEW SCREEN -------------------
 
 @Composable
-private fun HabitOverviewContent(
+internal fun HabitOverviewContent(
     uiState: HabitUiState,
     onSelectDate: (LocalDate) -> Unit,
     onPreviousWeek: () -> Unit,
@@ -629,7 +586,7 @@ private fun HabitItemCard(
 // ------------------- 2. DETAIL SCREEN (KALENDER RATA SENIN-MINGGU) -------------------
 
 @Composable
-private fun HabitDetailContent(
+internal fun HabitDetailContent(
     uiState: HabitUiState,
     onBackClick: () -> Unit,
     onEditClick: (HabitItem) -> Unit,
@@ -960,7 +917,7 @@ private fun HabitDetailContent(
 // ------------------- 3. FORM SCREEN -------------------
 
 @Composable
-private fun HabitFormContent(
+internal fun HabitFormContent(
     uiState: HabitUiState,
     onBackClick: () -> Unit,
     onSaveClick: (title: String, target: String, selectedDays: Set<DayOfWeek>, colorInt: Int) -> Unit
