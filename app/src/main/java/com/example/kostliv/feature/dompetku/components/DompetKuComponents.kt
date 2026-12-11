@@ -24,7 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -107,20 +110,20 @@ fun DompetKuTopNavRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            onClick = onBackClick,
-            modifier = Modifier.size(38.dp),
-            shape = if (useSolidCircleBack) CircleShape else RoundedCornerShape(12.dp),
-            color = if (useSolidCircleBack) Color.White else Color.White.copy(alpha = 0.24f)
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .clickable(role = Role.Button, onClick = onBackClick),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                    contentDescription = "Kembali",
-                    tint = if (useSolidCircleBack) DompetKuColors.HeaderPink else Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.ChevronLeft,
+                contentDescription = "Kembali",
+                tint = DompetKuColors.HeaderPink,
+                modifier = Modifier.size(26.dp)
+            )
         }
 
         Spacer(modifier = Modifier.width(14.dp))

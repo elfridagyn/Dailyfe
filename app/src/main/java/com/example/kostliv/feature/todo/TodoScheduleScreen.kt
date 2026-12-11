@@ -2,13 +2,11 @@
 package com.example.kostliv.feature.todo
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,58 +15,102 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.example.kostliv.feature.todo.model.TodoItem
 import com.example.kostliv.feature.todo.model.ScheduleItem
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-// ---------- Warna ----------
 private val BgColor = Color(0xFFFFF7F5)
 private val DarkPlum = Color(0xFF493B45)
 private val MutedPink = Color(0xFFB99DA5)
 private val RosePink = Color(0xFFE98FA8)
 private val PeachColor = Color(0xFFF4A58A)
+private val LightPink = Color(0xFFFCE4EC)
 
-// ---------- Header ----------
 private val HeaderBrush = Brush.verticalGradient(
     colors = listOf(RosePink, PeachColor)
 )
 
-private val HeaderHeight = 215.dp
+private val IndonesianLocale = Locale("id", "ID")
+
+private fun dayName(calendar: Calendar): String {
+    return SimpleDateFormat("EEEE", IndonesianLocale)
+        .format(calendar.time)
+        .replaceFirstChar { it.uppercase(IndonesianLocale) }
+}
+
+private fun sameDayName(first: String, second: String): Boolean {
+    return first.trim().equals(second.trim(), ignoreCase = true) ||
+            (first.trim().equals("Jum'at", true) &&
+                    second.trim().equals("Jumat", true)) ||
+            (first.trim().equals("Jumat", true) &&
+                    second.trim().equals("Jum'at", true))
+}
+
+private fun formatScheduleTime(schedule: ScheduleItem): String {
+    val rawTime = schedule.time.ifBlank {
+        "${schedule.startTime} - ${schedule.endTime}"
+    }
+
+    return rawTime
+        .replace(":", ".")
+        .replace("-", "–")
+        .replace("  ", " ")
+        .trim()
+}
 
 @Composable
 fun TodoScheduleScreen(
     todoItems: List<TodoItem> = emptyList(),
     scheduleItems: List<ScheduleItem> = emptyList(),
-    onTodoCheckedChange: (String, Boolean) -> Unit = { _, _ -> }
+    onTodoCheckedChange: (String, Boolean) -> Unit = { _, _ -> },
+    onTodoClick: (String) -> Unit = {},
+    onAddTaskClick: () -> Unit = {},
+    onScheduleClick: (String) -> Unit = {}
 ) {
-    var selectedTab by remember {
-        mutableIntStateOf(0)
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    var selectedDate by remember {
+        mutableStateOf(Calendar.getInstance())
     }
 
-    val locale = Locale("id", "ID")
-
-    val today = remember {
-        SimpleDateFormat(
-            "EEEE",
-            locale
-        ).format(Date()).lowercase(locale)
-    }
+    val selectedDayName = dayName(selectedDate)
 
     val todaySchedules = scheduleItems
         .filter {
-            it.day.trim().lowercase(locale) == today
+            sameDayName(it.day, dayName(Calendar.getInstance()))
         }
         .sortedBy {
-            it.time
+            it.startTime.ifBlank { it.time }
         }
 
-    val sortedTasks = todoItems.sortedBy {
-        it.time
+    val selectedDateSchedules = scheduleItems
+        .filter {
+            sameDayName(it.day, selectedDayName)
+        }
+        .sortedBy {
+            it.startTime.ifBlank { it.time }
+        }
+
+    val displayedSchedules = if (selectedTab == 2) {
+        selectedDateSchedules
+    } else {
+        todaySchedules
+    }
+
+    val sortedTasks = todoItems.sortedBy { it.time }
+
+    val currentDateText = SimpleDateFormat(
+        "EEEE, dd MMMM yyyy",
+        IndonesianLocale
+    ).format(Date()).replaceFirstChar {
+        it.uppercase(IndonesianLocale)
     }
 
     Box(
@@ -76,15 +118,16 @@ fun TodoScheduleScreen(
             .fillMaxSize()
             .background(BgColor)
     ) {
-        // Background header
+
+        // LATAR HEADER GRADASI
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(HeaderHeight)
+                .height(190.dp)
                 .clip(
                     RoundedCornerShape(
-                        bottomStart = 30.dp,
-                        bottomEnd = 30.dp
+                        bottomStart = 38.dp,
+                        bottomEnd = 38.dp
                     )
                 )
                 .background(HeaderBrush)
@@ -94,179 +137,170 @@ fun TodoScheduleScreen(
             modifier = Modifier.fillMaxSize()
         ) {
 
-            // HEADER
-            Column(
+            // HEADER AKTIVITAS
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(190.dp)
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(
-                                Color.White.copy(alpha = 0.22f)
-                            ),
-                        contentAlignment = Alignment.Center
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CalendarMonth,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "✦",
+                                fontSize = 19.sp,
+                                color = RosePink
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(15.dp))
 
-                    Column {
                         Text(
                             text = "Aktivitas",
                             fontSize = 23.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
-
-                        Text(
-                            text = "Atur jadwal dan tugasmu hari ini",
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CalendarMonth,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = SimpleDateFormat(
-                            "EEEE, dd MMMM yyyy",
-                            locale
-                        ).format(Date()).replaceFirstChar {
-                            it.uppercase()
-                        },
-                        fontSize = 13.sp,
+                        text = currentDateText,
+                        fontSize = 14.sp,
                         color = Color.White
                     )
                 }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // TAB
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.95f))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    TabButton(
-                        text = "Hari Ini",
-                        isSelected = selectedTab == 0
-                    ) {
-                        selectedTab = 0
-                    }
-
-                    TabButton(
-                        text = "Tugas",
-                        isSelected = selectedTab == 1
-                    ) {
-                        selectedTab = 1
-                    }
-
-                    TabButton(
-                        text = "Jadwal Kuliah",
-                        isSelected = selectedTab == 2
-                    ) {
-                        selectedTab = 2
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
             }
 
-            // CONTENT
+            // TAB MENU
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .offset(y = (-18).dp)
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(Color.White)
+                    .padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TabButton(
+                    text = "Hari Ini",
+                    isSelected = selectedTab == 0
+                ) {
+                    selectedTab = 0
+                }
+
+                TabButton(
+                    text = "Tugas",
+                    isSelected = selectedTab == 1
+                ) {
+                    selectedTab = 1
+                }
+
+                TabButton(
+                    text = "Jadwal Kuliah",
+                    isSelected = selectedTab == 2
+                ) {
+                    selectedTab = 2
+                }
+            }
+
+            // ISI HALAMAN
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 20.dp),
                 contentPadding = PaddingValues(
-                    top = 22.dp,
-                    bottom = 120.dp
+                    top = if (selectedTab == 2) 12.dp else 4.dp,
+                    bottom = 125.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
 
-                // JADWAL KULIAH
-                if (selectedTab == 0 || selectedTab == 2) {
-
+                // TAB JADWAL KULIAH
+                if (selectedTab == 2) {
                     item {
-                        SectionHeader(
-                            title = "Jadwal Kuliah",
-                            subtitle = "Agenda perkuliahanmu"
+                        WeeklyCalendar(
+                            selectedDate = selectedDate,
+                            onDateSelected = { selectedDate = it }
+                        )
+                    }
+                }
+
+                // BAGIAN JADWAL
+                if (selectedTab == 0 || selectedTab == 2) {
+                    item {
+                        Text(
+                            text = if (selectedTab == 2) {
+                                "$selectedDayName • ${displayedSchedules.size} kelas"
+                            } else {
+                                "Kuliah Hari Ini"
+                            },
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkPlum
                         )
                     }
 
-                    if (todaySchedules.isEmpty()) {
+                    if (displayedSchedules.isEmpty()) {
                         item {
-                            Text(
-                                text = "Tidak ada jadwal kuliah hari ini.",
-                                color = MutedPink,
-                                fontSize = 12.sp
-                            )
+                            EmptySchedule()
                         }
                     } else {
                         items(
-                            count = todaySchedules.size,
+                            count = displayedSchedules.size,
                             key = {
-                                todaySchedules[it].id
+                                "schedule_${displayedSchedules[it].id}"
                             }
                         ) { index ->
-
-                            val schedule = todaySchedules[index]
+                            val schedule = displayedSchedules[index]
 
                             ScheduleCard(
-                                time = schedule.time,
+                                time = formatScheduleTime(schedule),
                                 title = schedule.courseName,
+                                lecturer = schedule.lecturer,
                                 location = schedule.room,
-                                accentColor = if (index % 2 == 0) {
-                                    RosePink
-                                } else {
-                                    PeachColor
+                                onClick = {
+                                    onScheduleClick(schedule.id)
                                 }
                             )
                         }
                     }
                 }
 
-                // DAFTAR TUGAS
+                // BAGIAN TUGAS
                 if (selectedTab == 0 || selectedTab == 1) {
-
                     item {
-                        Spacer(
-                            modifier = Modifier.height(6.dp)
+                        Spacer(modifier = Modifier.height(5.dp))
+
+                        Text(
+                            text = "Daftar Tugas",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = DarkPlum
                         )
 
-                        SectionHeader(
-                            title = "Daftar Tugas",
-                            subtitle = "Jangan lupa selesaikan tugasmu"
+                        Spacer(modifier = Modifier.height(3.dp))
+
+                        Text(
+                            text = "Jangan lupa selesaikan tugasmu",
+                            fontSize = 12.sp,
+                            color = MutedPink
                         )
                     }
 
@@ -282,12 +316,10 @@ fun TodoScheduleScreen(
                         items(
                             count = sortedTasks.size,
                             key = {
-                                sortedTasks[it].id
+                                "task_${sortedTasks[it].id}"
                             }
                         ) { index ->
-
                             val task = sortedTasks[index]
-
                             val completed = task.isCompleted
 
                             TaskCard(
@@ -301,7 +333,7 @@ fun TodoScheduleScreen(
                                 badgeBg = if (completed) {
                                     Color(0xFFE8F5E9)
                                 } else {
-                                    Color(0xFFFCE4EC)
+                                    LightPink
                                 },
                                 badgeColor = if (completed) {
                                     Color(0xFF388E3C)
@@ -314,6 +346,9 @@ fun TodoScheduleScreen(
                                         task.id,
                                         checked
                                     )
+                                },
+                                onClick = {
+                                    onTodoClick(task.id)
                                 }
                             )
                         }
@@ -324,31 +359,162 @@ fun TodoScheduleScreen(
     }
 }
 
-// ---------- Section Header ----------
+// KALENDER HORIZONTAL 7 HARI
 @Composable
-private fun SectionHeader(
-    title: String,
-    subtitle: String
+private fun WeeklyCalendar(
+    selectedDate: Calendar,
+    onDateSelected: (Calendar) -> Unit
 ) {
-    Column {
-        Text(
-            text = title,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            color = DarkPlum
+    val firstDayOfWeek = (selectedDate.clone() as Calendar).apply {
+        val offset = (get(Calendar.DAY_OF_WEEK) + 5) % 7
+        add(Calendar.DAY_OF_MONTH, -offset)
+    }
+
+    val dayLabels = listOf(
+        "Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        repeat(7) { index ->
+            val date = firstDayOfWeek.clone() as Calendar
+            date.add(Calendar.DAY_OF_MONTH, index)
+
+            val selected =
+                date.get(Calendar.YEAR) == selectedDate.get(Calendar.YEAR) &&
+                        date.get(Calendar.MONTH) == selectedDate.get(Calendar.MONTH) &&
+                        date.get(Calendar.DAY_OF_MONTH) == selectedDate.get(Calendar.DAY_OF_MONTH)
+
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(62.dp)
+                    .clickable {
+                        onDateSelected(date)
+                    },
+                shape = RoundedCornerShape(17.dp),
+                color = if (selected) RosePink else Color.White
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = dayLabels[index],
+                        fontSize = 10.sp,
+                        color = if (selected) {
+                            Color.White
+                        } else {
+                            MutedPink
+                        }
+                    )
+
+                    Text(
+                        text = date.get(Calendar.DAY_OF_MONTH).toString(),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) {
+                            Color.White
+                        } else {
+                            DarkPlum
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+// KARTU JADWAL
+@Composable
+private fun ScheduleCard(
+    time: String,
+    title: String,
+    lecturer: String,
+    location: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
         )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = DarkPlum
+            )
 
-        Spacer(modifier = Modifier.height(3.dp))
+            if (lecturer.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
 
+                Text(
+                    text = lecturer,
+                    fontSize = 13.sp,
+                    color = MutedPink
+                )
+            }
+
+            Spacer(modifier = Modifier.height(13.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(LightPink)
+                    .padding(
+                        horizontal = 12.dp,
+                        vertical = 8.dp
+                    )
+            ) {
+                Text(
+                    text = "$time • $location",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFAD456F)
+                )
+            }
+        }
+    }
+}
+
+// TAMPILAN KETIKA BELUM ADA JADWAL
+@Composable
+private fun EmptySchedule() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color.White
+    ) {
         Text(
-            text = subtitle,
+            text = "Belum ada jadwal kuliah pada hari ini.",
+            modifier = Modifier.padding(20.dp),
+            color = MutedPink,
             fontSize = 12.sp,
-            color = MutedPink
+            textAlign = TextAlign.Center
         )
     }
 }
 
-// ---------- Tab Button ----------
+// TAB MENU
 @Composable
 private fun RowScope.TabButton(
     text: String,
@@ -359,15 +525,23 @@ private fun RowScope.TabButton(
         onClick = onClick,
         modifier = Modifier
             .weight(1f)
-            .height(40.dp),
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp),
+            .height(42.dp),
+        shape = RoundedCornerShape(17.dp),
+        contentPadding = PaddingValues(horizontal = 3.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (isSelected) RosePink else Color.Transparent,
-            contentColor = if (isSelected) Color.White else DarkPlum
+            containerColor = if (isSelected) {
+                Color(0xFFC96791)
+            } else {
+                Color.Transparent
+            },
+            contentColor = if (isSelected) {
+                Color.White
+            } else {
+                MutedPink
+            }
         ),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = if (isSelected) 2.dp else 0.dp
+            defaultElevation = 0.dp
         )
     ) {
         Text(
@@ -382,85 +556,7 @@ private fun RowScope.TabButton(
     }
 }
 
-// ---------- Schedule Card ----------
-@Composable
-private fun ScheduleCard(
-    time: String,
-    title: String,
-    location: String,
-    accentColor: Color
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(5.dp)
-                    .height(65.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-            )
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(14.dp)
-                    )
-
-                    Spacer(modifier = Modifier.width(5.dp))
-
-                    Text(
-                        text = time,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accentColor
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(7.dp))
-
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkPlum
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = location,
-                    fontSize = 12.sp,
-                    color = MutedPink
-                )
-            }
-        }
-    }
-}
-
-// ---------- Task Card ----------
+// KARTU TUGAS
 @Composable
 private fun TaskCard(
     title: String,
@@ -469,7 +565,8 @@ private fun TaskCard(
     badgeBg: Color,
     badgeColor: Color,
     isChecked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -499,7 +596,9 @@ private fun TaskCard(
             Spacer(modifier = Modifier.width(6.dp))
 
             Column(
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onClick() }
             ) {
                 Text(
                     text = title,
@@ -543,26 +642,44 @@ private fun TaskCard(
     }
 }
 
-// ---------- Preview ----------
 @Preview(showBackground = true)
 @Composable
 private fun TodoSchedulePreview() {
     MaterialTheme {
         TodoScheduleScreen(
             todoItems = listOf(
-                TodoItem("1", "Tugas Pemrograman Mobile", "10:00", "Tugas", false),
-                TodoItem("2", "Belajar Basdat", "13:00", "Belajar", true)
+                TodoItem(
+                    "1",
+                    "Tugas Pemrograman Mobile",
+                    "10:00",
+                    "Tugas"
+                ),
+                TodoItem(
+                    "2",
+                    "Belajar Basdat",
+                    "13:00",
+                    "Belajar",
+                    true
+                )
             ),
             scheduleItems = listOf(
                 ScheduleItem(
-                    "1",
-                    "Pemrograman Mobile",
-                    SimpleDateFormat("EEEE", Locale("id", "ID")).format(Date()),
-                    "08:00 - 10:00",
-                    "Lab 2"
+                    id = "1",
+                    courseName = "Pemrograman Aplikasi Mobile",
+                    day = "Senin",
+                    time = "08:00 - 10:30",
+                    room = "Lab Komputer 2",
+                    lecturer = "M. Aminul Akbar, M.T."
+                ),
+                ScheduleItem(
+                    id = "2",
+                    courseName = "Basis Data",
+                    day = "Senin",
+                    time = "13:00 - 14:40",
+                    room = "Ruang F2.3",
+                    lecturer = "Dr. Rizky Pratama"
                 )
-            ),
-            onTodoCheckedChange = { _, _ -> }
+            )
         )
     }
 }

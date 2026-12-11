@@ -1,16 +1,25 @@
 package com.example.kostliv.feature.habit
 
+import com.example.kostliv.data.ActionType
+import com.example.kostliv.data.ActivityNotificationManager
+import com.example.kostliv.data.NotificationCategory
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class HabitViewModel : ViewModel() {
+class HabitViewModel(
+    private val repo: HabitRepository = HabitRepository()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HabitUiState())
     val uiState: StateFlow<HabitUiState> = _uiState.asStateFlow()
@@ -18,66 +27,40 @@ class HabitViewModel : ViewModel() {
     private val indonesianLocale = Locale.forLanguageTag("id-ID")
     private val monthYearFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", indonesianLocale)
 
+    private var loadJob: Job? = null
+
     init {
-        loadDummyData()
+        syncState(
+            allHabits = emptyList(),
+            selectedDate = LocalDate.now(),
+            weekStart = LocalDate.now().with(DayOfWeek.MONDAY)
+        )
+        loadHabits()
     }
 
-    private fun loadDummyData() {
-        val today = LocalDate.now()
-        val mondayThisWeek = today.with(DayOfWeek.MONDAY)
-
-        val last7Days = (0L..6L).map { today.minusDays(it) }.toSet()
-        val last5Days = (0L..4L).map { today.minusDays(it) }.toSet()
-        val last3Days = (1L..3L).map { today.minusDays(it) }.toSet()
-
-        val initialList = listOf(
-            HabitItem(
-                id = "1",
-                title = "Minum 8 gelas air",
-                frequencyText = "Setiap hari",
-                selectedDays = DayOfWeek.entries.toSet(),
-                completedDates = last7Days,
-                targetText = "8 gelas per hari"
-            ),
-            HabitItem(
-                id = "2",
-                title = "Sarapan",
-                frequencyText = "Setiap hari",
-                selectedDays = DayOfWeek.entries.toSet(),
-                completedDates = last5Days,
-                targetText = "1 porsi"
-            ),
-            HabitItem(
-                id = "3",
-                title = "Tidur sebelum 23.00",
-                frequencyText = "Setiap hari",
-                selectedDays = DayOfWeek.entries.toSet(),
-                completedDates = setOf(today, today.minusDays(1)),
-                targetText = "Jam 22.30"
-            ),
-            HabitItem(
-                id = "4",
-                title = "Olahraga 15 menit",
-                frequencyText = "Sen, Rab, Jum",
-                selectedDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
-                completedDates = last3Days,
-                targetText = "15 menit"
-            ),
-            HabitItem(
-                id = "5",
-                title = "Membaca buku",
-                frequencyText = "Setiap hari",
-                selectedDays = DayOfWeek.entries.toSet(),
-                completedDates = setOf(today.minusDays(1), today.minusDays(2)),
-                targetText = "10 halaman"
-            )
-        )
-
-        syncState(
-            allHabits = initialList,
-            selectedDate = today,
-            weekStart = mondayThisWeek
-        )
+    fun loadHabits() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            repo.getHabits()
+                .onSuccess { list ->
+                    syncState(
+                        allHabits = list,
+                        selectedDate = _uiState.value.selectedDate,
+                        weekStart = _uiState.value.currentWeekStart,
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = e.toFriendlyMessage()
+                        )
+                    }
+                }
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -109,23 +92,47 @@ class HabitViewModel : ViewModel() {
     }
 
     fun toggleCheckHabit(id: String, date: LocalDate = _uiState.value.selectedDate) {
-        val updated = _uiState.value.allHabits.map { habit ->
+        val targetHabit = _uiState.value.allHabits.find { it.id == id } ?: return
+        val willBeCompleted = date !in targetHabit.completedDates
+        val previousHabits = _uiState.value.allHabits
+
+        val optimisticList = previousHabits.map { habit ->
             if (habit.id == id) {
-                val updatedDates = if (date in habit.completedDates) {
-                    habit.completedDates - date
-                } else {
+                val updatedDates = if (willBeCompleted) {
                     habit.completedDates + date
+                } else {
+                    habit.completedDates - date
                 }
                 habit.copy(completedDates = updatedDates)
             } else {
                 habit
             }
         }
+
         syncState(
-            allHabits = updated,
+            allHabits = optimisticList,
             selectedDate = _uiState.value.selectedDate,
             weekStart = _uiState.value.currentWeekStart
         )
+
+        ActivityNotificationManager.addNotification(
+            title = if (willBeCompleted) "Habit Selesai" else "Habit Diperbarui",
+            message = "${if (willBeCompleted) "Menyelesaikan" else "Membatalkan"} habit '${targetHabit.title}'",
+            category = NotificationCategory.HABIT,
+            actionType = ActionType.UPDATE
+        )
+
+        viewModelScope.launch {
+            repo.setHabitCompleted(id, date, willBeCompleted)
+                .onFailure { e ->
+                    syncState(
+                        allHabits = previousHabits,
+                        selectedDate = _uiState.value.selectedDate,
+                        weekStart = _uiState.value.currentWeekStart,
+                        errorMessage = e.toFriendlyMessage()
+                    )
+                }
+        }
     }
 
     fun selectHabitForDetail(habit: HabitItem) {
@@ -157,7 +164,7 @@ class HabitViewModel : ViewModel() {
 
     fun navigateBackToOverview() {
         _uiState.update {
-            it.copy(currentScreen = HabitScreenType.OVERVIEW)
+            it.copy(currentScreen = HabitScreenType.OVERVIEW, errorMessage = null)
         }
     }
 
@@ -167,53 +174,79 @@ class HabitViewModel : ViewModel() {
         selectedDays: Set<DayOfWeek>,
         colorInt: Int = 0xFFE98FA8.toInt()
     ) {
+        if (title.isBlank()) return
         val validDays = selectedDays.ifEmpty { DayOfWeek.entries.toSet() }
-        val frequencyText = formatFrequencyText(validDays)
         val currentHabit = _uiState.value.selectedHabit
 
-        val updatedList = if (currentHabit != null) {
-            _uiState.value.allHabits.map {
-                if (it.id == currentHabit.id) {
-                    it.copy(
-                        title = title,
-                        targetText = target,
-                        frequencyText = frequencyText,
-                        selectedDays = validDays,
-                        colorInt = colorInt
-                    )
-                } else {
-                    it
-                }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val result = if (currentHabit != null) {
+                repo.updateHabit(
+                    id = currentHabit.id,
+                    title = title,
+                    targetText = target,
+                    selectedDays = validDays,
+                    colorInt = colorInt
+                )
+            } else {
+                repo.addHabit(
+                    title = title,
+                    targetText = target,
+                    selectedDays = validDays,
+                    colorInt = colorInt
+                )
             }
-        } else {
-            _uiState.value.allHabits + HabitItem(
-                id = System.currentTimeMillis().toString(),
-                title = title,
-                frequencyText = frequencyText,
-                selectedDays = validDays,
-                completedDates = emptySet(),
-                targetText = target,
-                colorInt = colorInt
-            )
-        }
 
-        syncState(
-            allHabits = updatedList,
-            selectedDate = _uiState.value.selectedDate,
-            weekStart = _uiState.value.currentWeekStart,
-            screen = HabitScreenType.OVERVIEW
-        )
+            result
+                .onSuccess {
+                    ActivityNotificationManager.addNotification(
+                        title = if (currentHabit != null) "Habit Diubah" else "Habit Ditambahkan",
+                        message = "${if (currentHabit != null) "Mengubah" else "Menambahkan"} habit '$title'",
+                        category = NotificationCategory.HABIT,
+                        actionType = if (currentHabit != null) ActionType.EDIT else ActionType.ADD
+                    )
+                    _uiState.update { it.copy(currentScreen = HabitScreenType.OVERVIEW) }
+                    loadHabits()
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = e.toFriendlyMessage()
+                        )
+                    }
+                }
+        }
     }
 
     fun deleteHabit(id: String) {
-        val updatedList = _uiState.value.allHabits.filterNot { it.id == id }
-        syncState(
-            allHabits = updatedList,
-            selectedDate = _uiState.value.selectedDate,
-            weekStart = _uiState.value.currentWeekStart,
-            screen = HabitScreenType.OVERVIEW,
-            clearSelectedHabit = true
-        )
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            repo.deleteHabit(id)
+                .onSuccess {
+                    ActivityNotificationManager.addNotification(
+                        title = "Habit Dihapus",
+                        message = "Menghapus habit",
+                        category = NotificationCategory.HABIT,
+                        actionType = ActionType.DELETE
+                    )
+                    _uiState.update {
+                        it.copy(
+                            currentScreen = HabitScreenType.OVERVIEW,
+                            selectedHabitId = null
+                        )
+                    }
+                    loadHabits()
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = e.toFriendlyMessage()
+                        )
+                    }
+                }
+        }
     }
 
     private fun syncState(
@@ -221,7 +254,9 @@ class HabitViewModel : ViewModel() {
         selectedDate: LocalDate,
         weekStart: LocalDate,
         screen: HabitScreenType = _uiState.value.currentScreen,
-        clearSelectedHabit: Boolean = false
+        clearSelectedHabit: Boolean = false,
+        isLoading: Boolean = _uiState.value.isLoading,
+        errorMessage: String? = _uiState.value.errorMessage
     ) {
         val weekDays = (0L..6L).map { offset ->
             val date = weekStart.plusDays(offset)
@@ -244,6 +279,8 @@ class HabitViewModel : ViewModel() {
 
         _uiState.update {
             it.copy(
+                isLoading = isLoading,
+                errorMessage = errorMessage,
                 allHabits = allHabits,
                 visibleHabits = visibleForDate,
                 weekDays = weekDays,
@@ -258,12 +295,6 @@ class HabitViewModel : ViewModel() {
         }
     }
 
-    private fun formatFrequencyText(days: Set<DayOfWeek>): String {
-        if (days.size == 7) return "Setiap hari"
-        val ordered = DayOfWeek.entries.filter { it in days }
-        return ordered.joinToString(", ") { getShortDayName(it) }
-    }
-
     private fun getShortDayName(day: DayOfWeek): String {
         return when (day) {
             DayOfWeek.MONDAY -> "Sen"
@@ -274,5 +305,15 @@ class HabitViewModel : ViewModel() {
             DayOfWeek.SATURDAY -> "Sab"
             DayOfWeek.SUNDAY -> "Min"
         }
+    }
+}
+
+private fun Throwable.toFriendlyMessage(): String {
+    val msg = message.orEmpty()
+    return when {
+        this is IOException -> "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
+        msg.contains("Silakan login", ignoreCase = true) -> msg
+        msg.contains("row-level security", ignoreCase = true) -> "Akses ditolak. Pastikan Anda sudah login."
+        else -> "Terjadi kesalahan: ${msg.ifBlank { "Silakan coba lagi." }}"
     }
 }

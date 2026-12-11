@@ -1,3 +1,4 @@
+
 package com.example.kostliv.navigation
 
 import androidx.compose.foundation.background
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kostliv.feature.profile.SettingsManager
+import com.example.kostliv.feature.profile.Strings
 
 private val RosePink = Color(0xFFE98FA8)
 private val MutedPink = Color(0xFFB99DA5)
@@ -51,35 +54,36 @@ fun DynamicBottomBar(
     onTabSelected: (String) -> Unit,
     onCenterAction: () -> Unit
 ) {
+    val lang = SettingsManager.currentLanguageState
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 8.dp)
-            .height(76.dp)
+            .height(82.dp)
     ) {
 
-        // CARD NAVBAR
+        // BACKGROUND NAVBAR
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(70.dp)
                 .align(Alignment.BottomCenter),
             color = Color.White,
-            shape = RoundedCornerShape(30.dp),
-            shadowElevation = 10.dp
+            shape = RoundedCornerShape(26.dp),
+            shadowElevation = 8.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-
                 BottomItem(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.Home,
-                    label = "Beranda",
+                    label = Strings.get("nav_home"),
                     selected = currentTab == "home",
                     onClick = { onTabSelected("home") }
                 )
@@ -87,18 +91,18 @@ fun DynamicBottomBar(
                 BottomItem(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.Checklist,
-                    label = "Aktivitas",
+                    label = Strings.get("nav_activity"),
                     selected = currentTab == "activity",
                     onClick = { onTabSelected("activity") }
                 )
 
-                // RUANG KHUSUS TOMBOL TENGAH
+                // RUANG UNTUK TOMBOL TENGAH
                 Spacer(modifier = Modifier.weight(1f))
 
                 BottomItem(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.AccountBalanceWallet,
-                    label = "DompetKu",
+                    label = Strings.get("nav_finance"),
                     selected = currentTab == "finance",
                     onClick = { onTabSelected("finance") }
                 )
@@ -106,28 +110,45 @@ fun DynamicBottomBar(
                 BottomItem(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Outlined.Person,
-                    label = "Profil",
+                    label = Strings.get("nav_profile"),
                     selected = currentTab == "profile",
                     onClick = { onTabSelected("profile") }
                 )
             }
         }
 
-        // TOMBOL PLUS FLOATING (lebih besar, sejajar bagian atas card)
+        // TOMBOL TENGAH DENGAN PEMBATAS PUTIH
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .size(62.dp)
-                .shadow(elevation = 8.dp, shape = CircleShape)
-                .background(color = RosePink, shape = CircleShape)
-                .clickable(onClick = onCenterAction),
+                .size(64.dp)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape
+                )
+                .background(
+                    color = Color.White,
+                    shape = CircleShape
+                )
+                .padding(5.dp)
+                .background(
+                    color = RosePink,
+                    shape = CircleShape
+                )
+                .clickable(
+                    interactionSource = remember {
+                        MutableInteractionSource()
+                    },
+                    indication = null,
+                    onClick = onCenterAction
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = centerAction.icon,
                 contentDescription = centerAction.label,
                 tint = Color.White,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(27.dp)
             )
         }
     }
@@ -147,7 +168,9 @@ private fun BottomItem(
         modifier = modifier
             .fillMaxHeight()
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = remember {
+                    MutableInteractionSource()
+                },
                 indication = null,
                 onClick = onClick
             ),
@@ -158,16 +181,20 @@ private fun BottomItem(
             imageVector = icon,
             contentDescription = label,
             tint = color,
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier.size(25.dp)
         )
 
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = color,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (selected) {
+                FontWeight.Bold
+            } else {
+                FontWeight.Normal
+            },
             maxLines = 1
         )
     }

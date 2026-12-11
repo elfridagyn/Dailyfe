@@ -62,15 +62,17 @@ fun CategoryBudgetScreen(
     getCategoryUsed: (TransactionCategory) -> Long,
     onBackClick: () -> Unit,
     onSaveBudget: (TransactionCategory, Long) -> Unit,
+    onDeleteBudget: ((TransactionCategory) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by remember(initialCategory) {
         mutableStateOf(initialCategory)
     }
 
-    var rawLimitText by remember(selectedCategory) {
-        val currentLimit = getCategoryLimit(selectedCategory)
-        mutableStateOf(if (currentLimit > 0L) currentLimit.toString() else "600000")
+    val existingLimitForSelected = getCategoryLimit(selectedCategory)
+
+    var rawLimitText by remember(selectedCategory, existingLimitForSelected) {
+        mutableStateOf(if (existingLimitForSelected > 0L) existingLimitForSelected.toString() else "")
     }
 
     var showCategoryDropdown by remember { mutableStateOf(false) }
@@ -301,13 +303,34 @@ fun CategoryBudgetScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        // BOTTOM SUBMIT BUTTON ("Simpan anggaran")
-        Box(
+        // BOTTOM SUBMIT BUTTONS ("Hapus anggaran" bila sudah ada & "Simpan anggaran")
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (existingLimitForSelected > 0L && onDeleteBudget != null) {
+                Surface(
+                    onClick = { onDeleteBudget(selectedCategory) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = DompetKuColors.DeleteButtonBg
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Hapus anggaran kategori",
+                            color = DompetKuColors.DeleteButtonText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             DompetKuPrimaryButton(
                 text = "Simpan anggaran",
                 onClick = {

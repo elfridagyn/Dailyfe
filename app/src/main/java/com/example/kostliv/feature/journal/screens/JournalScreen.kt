@@ -50,6 +50,7 @@ fun JournalScreen(
     onMoodFilterSelected: (MoodType?) -> Unit,
     onDayChartClick: (DailyMoodSummary) -> Unit,
     onAddNewJournal: () -> Unit,
+    onBackClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val displayEntries = uiState.filteredEntries
@@ -70,7 +71,8 @@ fun JournalScreen(
                 JournalOverviewHeader(
                     weeklySummary = uiState.weeklySummary,
                     selectedDay = uiState.selectedGraphDay,
-                    onDayClick = onDayChartClick
+                    onDayClick = onDayChartClick,
+                    onBackClick = onBackClick
                 )
             }
 

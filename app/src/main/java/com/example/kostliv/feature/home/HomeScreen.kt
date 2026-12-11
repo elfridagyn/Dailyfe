@@ -1,6 +1,8 @@
 package com.example.kostliv.feature.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,15 +21,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.kostliv.data.ActivityNotificationManager
 import com.example.kostliv.feature.todo.model.TodoItem
 import com.example.kostliv.feature.todo.model.ScheduleItem
 import java.text.SimpleDateFormat
@@ -55,8 +63,16 @@ fun HomeScreen(
     todoItems: List<TodoItem>,
     scheduleItems: List<ScheduleItem>,
     onFeatureClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasBudget: Boolean = true,
+    onNotificationClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        ActivityNotificationManager.init(context)
+    }
+    val hasUnread by ActivityNotificationManager.hasUnread.collectAsState()
+
     val locale = Locale("id", "ID")
 
     val todayDay = SimpleDateFormat(
@@ -84,7 +100,7 @@ fun HomeScreen(
             "dompetku"
         ),
         FeatureItem(
-            "Activity",
+            "Aktivitas",
             Icons.Outlined.Checklist,
             Color(0xFFE1F5EF),
             "todo"
@@ -124,186 +140,222 @@ fun HomeScreen(
 
         // HEADER DAN FITUR
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(540.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
-
-            // HEADER GRADASI
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(355.dp)
-                    .clip(
-                        RoundedCornerShape(
-                            bottomStart = 36.dp,
-                            bottomEnd = 36.dp
-                        )
-                    )
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                RosePink,
-                                Peach
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // HEADER GRADASI
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(
+                            RoundedCornerShape(
+                                bottomStart = 36.dp,
+                                bottomEnd = 36.dp
                             )
                         )
-                    )
-                    .statusBarsPadding()
-                    .padding(
-                        horizontal = 20.dp,
-                        vertical = 16.dp
-                    )
-            ) {
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    RosePink,
+                                    Peach
+                                )
+                            )
+                        )
+                        .statusBarsPadding()
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 16.dp,
+                            bottom = 44.dp
+                        )
                 ) {
 
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .background(
-                                Color.White.copy(alpha = 0.25f),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = profileName
-                                .firstOrNull()
-                                ?.uppercase() ?: "S",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(
+                                    Color.White.copy(alpha = 0.25f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = profileName
+                                    .firstOrNull()
+                                    ?.uppercase() ?: "S",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Halo, $profileName",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+
+                            Text(
+                                text = SimpleDateFormat(
+                                    "EEEE, dd MMMM yyyy",
+                                    locale
+                                ).format(Date()),
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onNotificationClick),
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.25f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = "Notifikasi Aktivitas",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+
+                                if (hasUnread) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 4.dp, end = 4.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF2196F3))
+                                            .border(2.dp, Color.White, CircleShape)
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
+                    Text(
+                        text = if (hasBudget) "Sisa anggaran bulan ini" else "Sisa saldo bulan ini",
+                        color = Color.White,
+                        fontSize = 13.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = formatRupiah(remainingMoney),
+                        color = Color.White,
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (hasBudget) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.22f)
+                        ) {
+                            Text(
+                                text = "Jatah hari ini ${formatRupiah(dailyAllowance)}",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(
+                                    horizontal = 12.dp,
+                                    vertical = 5.dp
+                                )
+                            )
+                        }
+                    } else {
+                        Surface(
+                            onClick = { onFeatureClick("dompetku") },
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.26f)
+                        ) {
+                            Text(
+                                text = "Atur anggaran >",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(
+                                    horizontal = 12.dp,
+                                    vertical = 5.dp
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // KARTU FITUR
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .offset(y = (-28).dp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color.White
+                    ),
+                    elevation = CardDefaults.cardElevation(6.dp)
+                ) {
                     Column(
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.padding(
+                            horizontal = 16.dp,
+                            vertical = 18.dp
+                        )
                     ) {
                         Text(
-                            text = "Halo, $profileName",
-                            color = Color.White,
+                            text = "Fitur Dailyfe",
+                            color = DarkPlum,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp
                         )
 
-                        Text(
-                            text = SimpleDateFormat(
-                                "EEEE, dd MMMM yyyy",
-                                locale
-                            ).format(Date()),
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 12.sp
-                        )
-                    }
+                        Spacer(modifier = Modifier.height(18.dp))
 
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.25f)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Notifications,
-                                contentDescription = "Notifikasi",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
+                        features.chunked(3).forEachIndexed {
+                                index,
+                                rowFeatures ->
 
-                Spacer(modifier = Modifier.height(22.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceAround
+                            ) {
+                                rowFeatures.forEach { feature ->
+                                    FeatureMenuItem(
+                                        feature = feature,
+                                        onClick = {
+                                            onFeatureClick(feature.screen)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
 
-                Text(
-                    text = "Sisa anggaran bulan ini",
-                    color = Color.White,
-                    fontSize = 13.sp
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = formatRupiah(remainingMoney),
-                    color = Color.White,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.22f)
-                ) {
-                    Text(
-                        text = "Jatah hari ini ${formatRupiah(dailyAllowance)}",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 5.dp
-                        )
-                    )
-                }
-            }
-
-            // KARTU FITUR
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .align(Alignment.BottomCenter),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.White
-                ),
-                elevation = CardDefaults.cardElevation(6.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = 16.dp,
-                        vertical = 18.dp
-                    )
-                ) {
-                    Text(
-                        text = "Fitur Dailyfe",
-                        color = DarkPlum,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    features.chunked(3).forEachIndexed {
-                            index,
-                            rowFeatures ->
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceAround
-                        ) {
-                            rowFeatures.forEach { feature ->
-                                FeatureMenuItem(
-                                    feature = feature,
-                                    onClick = {
-                                        onFeatureClick(feature.screen)
-                                    },
-                                    modifier = Modifier.weight(1f)
+                            if (index == 0) {
+                                Spacer(
+                                    modifier = Modifier.height(18.dp)
                                 )
                             }
-                        }
-
-                        if (index == 0) {
-                            Spacer(
-                                modifier = Modifier.height(18.dp)
-                            )
                         }
                     }
                 }
@@ -508,9 +560,15 @@ private fun TodayRow(
 }
 
 private fun formatRupiah(amount: Long): String {
-    return "Rp" + String.format(
+    val hide = com.example.kostliv.feature.profile.SettingsManager.isHideBalanceEnabled()
+    val symbol = com.example.kostliv.feature.profile.SettingsManager.getCurrencySymbol()
+    if (hide) {
+        return "$symbol •••••••"
+    }
+    val formatted = String.format(
         Locale("id", "ID"),
         "%,d",
         amount
     ).replace(',', '.')
+    return "$symbol$formatted"
 }

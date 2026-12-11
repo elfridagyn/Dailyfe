@@ -4,11 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,21 +26,37 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.platform.LocalContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderFormScreen(
-    reminderId: Int? = null,          // null = tambah baru, ada isi = edit
+    reminderId: String? = null,          // null = tambah baru, ada isi = edit
     onBack: () -> Unit = {},
     onSaved: () -> Unit = {},
     viewModel: ReminderViewModel = viewModel()
 ) {
     val existing = remember(reminderId) { reminderId?.let { viewModel.getReminder(it) } }
     val isEdit = existing != null
+    val context = LocalContext.current
 
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var type by remember { mutableStateOf(existing?.type ?: ReminderType.TAGIHAN) }
     var date by remember { mutableStateOf(existing?.date ?: "10 November 2026") }
+    var showDatePicker by remember { mutableStateOf(false) }
     var time by remember { mutableStateOf(existing?.time ?: "08.00") }
+    var showTimePicker by remember {
+        mutableStateOf(false)
+    }
     var repeat by remember { mutableStateOf(existing?.repeat ?: ReminderRepeat.SEKALI) }
     var amount by remember { mutableStateOf(existing?.amount?.toString() ?: "") }
     var notifOn by remember { mutableStateOf(existing?.isActive ?: true) }
@@ -85,22 +104,144 @@ fun ReminderFormScreen(
                 )
 
                 FieldLabel("Tanggal")
-                // Sementara berupa teks. Nanti bisa diganti DatePicker.
-                FormField(
-                    value = date,
-                    onValueChange = { date = it },
-                    placeholder = "Pilih tanggal",
-                    trailing = { Icon(Icons.Default.DateRange, null, tint = ReminderColors.MutedPink) }
-                )
+
+                Box {
+                    FormField(
+                        value = date,
+                        onValueChange = {},
+                        placeholder = "Pilih tanggal",
+                        trailing = {
+                            Icon(
+                                Icons.Default.DateRange,
+                                null,
+                                tint = ReminderColors.MutedPink
+                            )
+                        }
+                    )
+
+                    // Menangkap klik pada kolom tanggal
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable {
+                                showDatePicker = true
+                            }
+                    )
+                }
+
+                if (showDatePicker) {
+                    val datePickerState = rememberDatePickerState()
+
+                    DatePickerDialog(
+                        onDismissRequest = {
+                            showDatePicker = false
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    datePickerState.selectedDateMillis?.let { millis ->
+                                        val selectedDate = java.time.Instant
+                                            .ofEpochMilli(millis)
+                                            .atZone(java.time.ZoneOffset.UTC)
+                                            .toLocalDate()
+
+                                        date = selectedDate.format(
+                                            java.time.format.DateTimeFormatter.ofPattern(
+                                                "dd MMMM yyyy",
+                                                java.util.Locale("id", "ID")
+                                            )
+                                        )
+                                    }
+
+                                    showDatePicker = false
+                                }
+                            ) {
+                                Text("Pilih")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    showDatePicker = false
+                                }
+                            ) {
+                                Text("Batal")
+                            }
+                        }
+                    ) {
+                        DatePicker(state = datePickerState)
+                    }
+                }
 
                 FieldLabel("Jam")
-                // Sementara berupa teks. Nanti bisa diganti TimePicker.
-                FormField(
-                    value = time,
-                    onValueChange = { time = it },
-                    placeholder = "08.00",
-                    trailing = { Text("WIB", color = ReminderColors.MutedPink, fontSize = 13.sp, modifier = Modifier.padding(end = 12.dp)) }
-                )
+
+                Box {
+                    FormField(
+                        value = time,
+                        onValueChange = {},
+                        placeholder = "Pilih jam",
+                        trailing = {
+                            Text(
+                                "WIB",
+                                color = ReminderColors.MutedPink,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(end = 12.dp)
+                            )
+                        }
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable {
+                                showTimePicker = true
+                            }
+                    )
+                }
+
+                if (showTimePicker) {
+                    val timePickerState = rememberTimePickerState(
+                        initialHour = 8,
+                        initialMinute = 0,
+                        is24Hour = true
+                    )
+
+                    AlertDialog(
+                        onDismissRequest = {
+                            showTimePicker = false
+                        },
+                        title = {
+                            Text("Pilih Jam")
+                        },
+                        text = {
+                            TimePicker(state = timePickerState)
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    time = String.format(
+                                        java.util.Locale.US,
+                                        "%02d.%02d",
+                                        timePickerState.hour,
+                                        timePickerState.minute
+                                    )
+                                    showTimePicker = false
+                                }
+                            ) {
+                                Text("Pilih")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    showTimePicker = false
+                                }
+                            ) {
+                                Text("Batal")
+                            }
+                        }
+                    )
+                }
 
                 FieldLabel("Ulangi")
                 OptionRow(
@@ -157,11 +298,15 @@ fun ReminderFormScreen(
                     RoundedCornerShape(28.dp)
                 )
                 .clickable {
+                    android.util.Log.d("ReminderDebug", "Tombol Simpan diklik")
+
                     if (title.isBlank()) {
                         titleError = true
                     } else {
+                        android.util.Log.d("ReminderDebug", "Validasi judul berhasil")
+
                         val result = Reminder(
-                            id = existing?.id ?: 0,
+                            id = existing?.id ?: "",
                             title = title.trim(),
                             type = type,
                             date = date,
@@ -170,8 +315,21 @@ fun ReminderFormScreen(
                             amount = if (type == ReminderType.TAGIHAN) amount.toLongOrNull() else null,
                             isActive = notifOn
                         )
-                        if (isEdit) viewModel.updateReminder(result) else viewModel.addReminder(result)
-                        onSaved()
+                        android.util.Log.d("ReminderDebug", "isEdit = $isEdit")
+
+                        if (isEdit) {
+                            android.util.Log.d("ReminderDebug", "Masuk updateReminder")
+                            viewModel.updateReminder(result) {
+                                ReminderScheduler.schedule(context, result)
+                                onSaved()
+                            }
+                        } else {
+                            android.util.Log.d("ReminderDebug", "Masuk addReminder")
+                            viewModel.addReminder(result) { savedReminder ->
+                                ReminderScheduler.schedule(context, savedReminder)
+                                onSaved()
+                            }
+                        }
                     }
                 },
             contentAlignment = Alignment.Center
@@ -196,12 +354,18 @@ private fun FormHeader(title: String, onBack: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                .clickable(onClick = onBack),
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+            Icon(
+                imageVector = Icons.Default.ChevronLeft,
+                contentDescription = "Kembali",
+                tint = ReminderColors.RosePink,
+                modifier = Modifier.size(26.dp)
+            )
         }
         Spacer(Modifier.width(16.dp))
         Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -287,5 +451,5 @@ private fun ReminderFormNewPreview() {
 @Preview(showBackground = true, name = "Edit pengingat")
 @Composable
 private fun ReminderFormEditPreview() {
-    ReminderFormScreen(reminderId = 1)
+    ReminderFormScreen(reminderId = "preview-1")
 }

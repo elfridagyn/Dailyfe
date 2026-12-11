@@ -3,9 +3,12 @@ package com.example.kostliv.feature.reminder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,18 +23,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.text.NumberFormat
 import java.util.Locale
-
+import androidx.compose.ui.platform.LocalContext
 private fun formatRupiahDetail(amount: Long): String =
     "Rp" + NumberFormat.getInstance(Locale("id", "ID")).format(amount)
 
 @Composable
 fun ReminderDetailScreen(
-    reminderId: Int,
+    reminderId: String,
     onBack: () -> Unit = {},
-    onEdit: (Int) -> Unit = {},
+    onEdit: (String) -> Unit = {},
     onDeleted: () -> Unit = {},
     viewModel: ReminderViewModel = viewModel()
 ) {
+    val context = LocalContext.current
     val allReminders by viewModel.reminders.collectAsState()
     val reminder = allReminders.find { it.id == reminderId }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -94,7 +98,9 @@ fun ReminderDetailScreen(
                 )
                 Switch(
                     checked = reminder.isActive,
-                    onCheckedChange = { viewModel.toggleActive(reminder.id) },
+                    onCheckedChange = {
+                        viewModel.toggleActive(reminder.id, context)
+                    },
                     colors = SwitchDefaults.colors(
                         checkedTrackColor = ReminderColors.DeepRose,
                         checkedThumbColor = Color.White,
@@ -147,8 +153,9 @@ fun ReminderDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
-                    viewModel.deleteReminder(reminder.id)
-                    onDeleted()
+                    viewModel.deleteReminder(reminder.id, context) {
+                        onDeleted()
+                    }
                 }) { Text("Hapus", color = Color(0xFFD32F2F)) }
             },
             dismissButton = {
@@ -187,12 +194,18 @@ private fun DetailHeader(reminder: Reminder, onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = onBack),
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                Icon(
+                    imageVector = Icons.Default.ChevronLeft,
+                    contentDescription = "Kembali",
+                    tint = ReminderColors.RosePink,
+                    modifier = Modifier.size(26.dp)
+                )
             }
             Spacer(Modifier.width(16.dp))
             Text("Detail Pengingat", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -236,11 +249,11 @@ private fun DetailRow(label: String, value: String) {
 @Preview(showBackground = true, name = "Detail tagihan")
 @Composable
 private fun ReminderDetailPreview() {
-    ReminderDetailScreen(reminderId = 1)
+    ReminderDetailScreen(reminderId = "preview-1")
 }
 
 @Preview(showBackground = true, name = "Detail kegiatan")
 @Composable
 private fun ReminderDetailKegiatanPreview() {
-    ReminderDetailScreen(reminderId = 4)
+    ReminderDetailScreen(reminderId = "preview-4")
 }
